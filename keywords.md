@@ -1,6 +1,6 @@
 # キーワード
 
-319語
+320語
 
 ## CodePipeline
 
@@ -1895,6 +1895,13 @@ KMS へのリクエストが、どの AWS サービスを経由したかで絞�
 - Config の acm-certificate-expiration-check や、Health の AWS_ACM_RENEWAL_STATE_CHANGE（マネージド更新のみ）と区別
 
 ## CodeDeploy
+
+### CodeDeploy エージェントの通り道と権限（BeforeInstall 以降がスキップされる）
+
+エージェントは、自分から CodeDeploy のエンドポイントに指示を取りに行き、デプロイするファイル一式（リビジョン）を S3 から取ってくる。通り道か権限のどちらかが欠けると、ライフサイクルイベントが進まずスキップになる。
+- プライベートサブネットなら、NAT ゲートウェイか、codedeploy-commands-secure などのインターフェイスエンドポイントと、S3 のゲートウェイエンドポイントを用意する
+- インスタンスプロファイルに、リビジョンのバケットへの s3:Get* と s3:List* を付ける
+- サービスロール（AWSCodeDeployRole）は CodeDeploy 側が使う権限で、エージェントの取得とは関係ない
 
 ### MinimumHealthyHosts（FLEET_PERCENT / HOST_COUNT）
 
