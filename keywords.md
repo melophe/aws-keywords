@@ -1,6 +1,6 @@
 # キーワード
 
-313語
+314語
 
 ## CodePipeline
 
@@ -2154,7 +2154,17 @@ Image Builder で作った AMI やコンテナイメージを、どのリージ�
 - Image Builder のディストリビューション設定は、作った AMI やコンテナイメージをどこへ配るかを決める
 - 他リージョンへのコピー、他アカウント・OU・組織への起動許可の共有
 - 起動テンプレートの更新や、SSM パラメータへの AMI ID の書き込みもできる
+- 起動テンプレートの Latest を参照する Auto Scaling グループなら、ビルド後に設定を直さなくても新しい AMI で起動する。Parameter Store に書く場合も、Auto Scaling グループが参照するのは起動テンプレート（SSM パラメータ型）。
 - 暗号化 AMI を配るときは kmsKeyId で配布先のキーを指定できる
+
+### Image Builder パイプラインの実行方法（スケジュール / 依存関係の更新）
+
+パイプラインの起動は、手動・スケジュール・依存関係の更新の3通り。毎週パッチ済みの AMI を作るなら、cron 式のスケジュール。
+- 手動は、コンソール・CLI（start-image-pipeline-execution）・API で今すぐ実行する
+- スケジュールは cron 式か rate 式で定期的に実行する
+- スケジュールの条件は2つ。EXPRESSION_MATCH_ONLY は cron に合えば必ず実行する。EXPRESSION_MATCH_AND_DEPENDENCY_UPDATES_AVAILABLE は cron に合い、かつベースイメージやコンポーネントに新しい版があるときだけ実行する（無駄なビルドが減る）
+- 外から起動したいときは、EventBridge や CodePipeline から StartImagePipelineExecution を呼ぶ
+- レシピ・コンポーネント・イメージは RAM で共有できるが、できあがった AMI の共有は起動許可（RAM は使えない）
 
 ### CopyPackageVersions（同一ドメイン内で昇格）
 
