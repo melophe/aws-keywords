@@ -1,6 +1,6 @@
 # キーワード
 
-323語
+320語
 
 ## CodePipeline
 
@@ -1230,25 +1230,12 @@ CodeDeploy のログの置き場所。
 
 ## CodeDeploy AppSpec files
 
-### files = リビジョン内のファイルをサーバーのどこに置くか（EC2/オンプレのみ。ECS/Lambdaには無い）
+### appspec の files（source と destination・複数指定・permissions）
 
-appspec の files は、リビジョン内のファイル（source）をサーバーのどこ（destination）に置くかを書く。
-- EC2/オンプレのみ。ECS と Lambda の appspec には files がない
-
-### 複数書ける。同じファイルが重なってもそれぞれの場所に置かれる
-
-files は複数書け、同じファイルを複数の場所へ置くこともできる。
-- 同じ名前のファイルがあるときの扱いは file_exists_behavior（DISALLOW / OVERWRITE / RETAIN）
-
-### ディレクトリ指定は構造ごと、ファイル指定は宛先の直下
-
-source にディレクトリを指定すると構造ごと、ファイルを指定すると destination の直下に置かれる。
-- source を / にすると、リビジョンの全ファイルが対象になる
-
-### permissions は権限付与だけで配置しない
-
-appspec の permissions は、配置済みのファイルに権限や所有者を設定するだけで、配置はしない（配置は files）。
-- object、pattern、owner、group、mode、type などを指定する
+リビジョンの中のファイル（source）を、サーバーのどこ（destination）に置くかを書く。EC2 とオンプレだけで使い、ECS と Lambda の appspec にはない。
+- source を / にするとフォルダの構造ごと全部置かれ、ファイルを指定すると destination の直下に置かれる
+- 何行でも書けて、同じファイルを別の場所にも置ける（例：/ → /var/www/html と、config/settings.json → /etc/app）。同じ名前のファイルがあるときの扱いは file_exists_behavior で決める
+- permissions は権限と所有者を付けるだけで、ファイルを置きはしない
 
 ## ECS ヘルスチェック
 
