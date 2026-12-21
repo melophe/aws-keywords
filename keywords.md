@@ -1,6 +1,6 @@
 # キーワード
 
-316語
+323語
 
 ## CodePipeline
 
@@ -106,6 +106,12 @@ CodeBuild のビルドコンテナの中で docker build するために、Docke
 CodeCommit の EventBridge イベントは、Pull Request State Change と Repository State Change の2種類。
 - Repository State Change の detail.event は referenceCreated / referenceUpdated / referenceDeleted（ブランチ・タグ）
 - Pull Request State Change の detail.event は pullRequestCreated / pullRequestSourceBranchUpdated / pullRequestStatusChanged / pullRequestMergeStatusUpdated
+
+### ECR への docker push（get-login-password → docker login）
+
+IAM の権限だけでは、docker から ECR に認証されない。aws ecr get-login-password の出力を docker login --password-stdin に渡してから push する。
+- buildspec では pre_build でログイン、build でビルドとタグ付け、post_build で push
+- リポジトリポリシーを足しても、docker の認証エラーは直らない
 
 ## CodeDeploy / SAM / CDK
 
@@ -302,6 +308,13 @@ AMI を作る工場。ゴールデン AMI の定期パッチと組織への配�
 - レシピ（ベース AMI＋コンポーネント）、インフラストラクチャ設定（ビルド環境）、ディストリビューション設定（共有・起動テンプレート更新・SSM パラメータへの AMI ID 書き込み）
 - パイプラインは cron スケジュールか、依存（ベース AMI など）の更新時に実行
 
+### ネットに出られない VPC から CodeArtifact を使う
+
+インターネットに出られない VPC から CodeArtifact を使うには、エンドポイントと権限が要る。
+- インターフェイスエンドポイントを2つ作り、プライベート DNS を有効にする：codeartifact.api、codeartifact.repositories
+- パッケージの中身は S3 にあるので、S3 のゲートウェイエンドポイントも要る
+- ロールに次の権限を付ける：GetAuthorizationToken、GetRepositoryEndpoint、ReadFromRepository、sts:GetServiceBearerToken
+
 ## 高可用性・DR
 
 ### 加重ルーティング / TTL
@@ -459,6 +472,19 @@ FSx for NetApp ONTAP のボリュームを、別のファイルシステム（�
 セカンダリが最新まで同期してから役割を入れ替える、計画的な切り替え。
 - RPO はゼロで、旧プライマリは自動でセカンダリになる
 - 障害時に強制的に切り替えるフェイルオーバーとは別
+
+### EKS から EFS を使う（マウントターゲット・SG・IRSA）
+
+Pod から EFS を使うには、通り道・通信の許可・API の権限の3つが要る。
+- ノードのある各サブネットにマウントターゲットを作る
+- マウントターゲットの SG で、ノードの SG から NFS（TCP 2049）を許可する
+- EFS CSI ドライバーのサービスアカウントに、EFS の API を呼べるロールを IRSA で付ける
+
+### FSx for NetApp ONTAP（SMB と NFS の両方）
+
+1つのボリュームを SMB と NFS の両方で共有できる。マルチ AZ 配置なら、AZ の障害にも耐える。
+- FSx for Windows File Server は SMB だけなので、Linux から NFS ではマウントできない
+- マウント処理は起動テンプレートのユーザーデータに書き、インスタンスリフレッシュで今ある台を入れ替える
 
 ## スケーリング・サーバーレス・ストリーム
 
@@ -1181,6 +1207,7 @@ CloudWatch エージェントの設定を Parameter Store に1か所置き、ユ
 
 EC2/オンプレのフックのうち、DownloadBundle と Install（LB ありなら BlockTraffic と AllowTraffic も）は CodeDeploy エージェント専用。
 - スクリプトを挟めるのは ApplicationStop、BeforeInstall、AfterInstall、ApplicationStart、ValidateService など
+- 前提ソフトの導入は BeforeInstall に書く（ファイルが置かれる前に動く）
 
 ### ApplicationStop は前回成功したリビジョンのスクリプトが動く
 
@@ -1868,6 +1895,12 @@ SSE-KMS で、バケット単位のデータキーを S3 側で一定時間使�
 - KMS へのリクエストが最大99%減り、コストとスロットリングを抑えられる
 - CloudTrail の KMS イベントは、バケット ARN 単位で記録される
 
+### S3 のオブジェクト所有者「バケット所有者強制」
+
+ACL を無効にして、全オブジェクトをバケット所有者のものにする設定。誰が読めるかはバケットポリシーだけで決まる。
+- authenticated-read は、AWS アカウントを持つ人なら誰でも読める ACL
+- 特定のアカウントだけに読ませるなら、バケットポリシーの Principal に相手のロールの ARN を書く
+
 ## KMS
 
 ### kms:ViaService（指定サービス経由だけキー使用を許可）
@@ -1893,6 +1926,18 @@ CodeDeploy で、デプロイ中に正常な状態で残すホストの割合（
 - **こういうときに使う**: 「常にN台以上は正常に」という条件で、いちばん速くデプロイしたいとき。
 - FLEET_PERCENT 75 なら40台のうち30台が残り、一度に更新するのは最大10台
 - HOST_COUNT の value は「残す台数」。HalfAtATime は半分を残す、OneAtATime は1台ずつ
+
+### カーネルパラメータを変えるなら EC2
+
+App Runner・Fargate・Lambda は、サーバーのカーネルを AWS が管理していて、利用者は変えられない。
+- EC2 Auto Scaling ＋ CodeDeploy なら、BeforeInstall フックでミドルウェアの導入とカーネルの設定ができる
+- Fargate はタスク定義の systemControls で、一部のパラメータだけ変えられる
+
+### CodeDeploy のタググループ（中は OR、グループ同士は AND）
+
+デプロイグループの EC2 タグの指定。同じタググループの中のタグは OR、タググループ同士は AND。
+- 「Production かつ Web」にしたいなら、タググループを2つに分けて、1つずつ書く
+- 1つのグループに2つ書くと、どちらかのタグが付いたインスタンス全部が対象になる
 
 ## Systems Manager
 
