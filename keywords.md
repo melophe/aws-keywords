@@ -1,6 +1,6 @@
 # キーワード
 
-321語
+319語
 
 ## CodePipeline
 
@@ -1239,23 +1239,12 @@ CodeDeploy のログの置き場所。
 
 ## ECS ヘルスチェック
 
-### healthCheckGracePeriodSeconds = ECSサービスの設定。起動直後の一定時間だけALBのヘルスチェック失敗を無視する（猶予後は普通に判定）
+### healthCheckGracePeriodSeconds（起動が遅くてタスクが起動・停止を繰り返す）
 
-ECS サービスの設定。タスクの起動直後の一定時間だけ、ELB のヘルスチェック失敗を無視する。
-- 猶予が過ぎたら普通に判定する
-- コンテナ定義の healthCheck / startPeriod はコンテナ自体のヘルスチェック用で、ALB の判定とは別
-
-### 起動が遅くなってタスクが起動・停止を繰り返す → これを延ばす
-
-起動に時間がかかるアプリだと、ALB のヘルスチェックに落ちてタスクが止められ、起動と停止を繰り返す。
-- healthCheckGracePeriodSeconds をアプリの起動時間より長くする
-- コンテナの起動が遅いなら、コンテナ定義の startPeriod も見直す
-
-### コンテナ定義のhealthCheck/startPeriod はコンテナのヘルスチェック用で、ALBの判定とは別
-
-コンテナ定義の healthCheck は、コンテナの中でコマンドを実行して状態を確かめる（Docker の HEALTHCHECK）。
-- startPeriod は、コンテナ起動直後の失敗を数えない猶予
-- ALB のヘルスチェックは外からの確認で、ECS サービスの healthCheckGracePeriodSeconds が関係する
+ECS サービスの設定。タスクが起動してから決めた時間のあいだ、ALB のヘルスチェックに落ちても無視する。アプリの起動が遅くなったら、この値を起動にかかる時間より長くする。
+- 猶予の時間が過ぎたら、ふつうに判定する
+- コンテナ定義の healthCheck と startPeriod は、コンテナの中で動くチェック用で、ALB の判定には効かない
+- ターゲットグループのしきい値や間隔を延ばすと、全部のタスクで本当の異常に気づくのが遅れる
 
 ## イミュータブルデプロイ
 
