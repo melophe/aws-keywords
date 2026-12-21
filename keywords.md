@@ -1908,7 +1908,6 @@ KMS へのリクエストが、どの AWS サービスを経由したかで絞�
 
 - デプロイ中は Launch と Terminate を止める（SuspendProcesses）。終わったら元に戻す（ResumeProcesses）
 - 止める・戻すはライフサイクルのフックに組み込む。はじめのフック（ApplicationStop・BeforeInstall など）のスクリプトで止め、最後のフック（ValidateService など）のスクリプトで戻す
-- デプロイグループの outdatedInstancesStrategy を UPDATE にすると、取り残された台に追いかけのデプロイが走る
 
 ### CodeDeploy エージェントの通り道と権限（BeforeInstall 以降がスキップされる）
 
