@@ -1203,10 +1203,11 @@ CloudWatch エージェントの設定を Parameter Store に1か所置き、ユ
 
 ## CodeDeploy フック
 
-### EC2/オンプレ: DownloadBundle・Install（LBありならBlockTraffic・AllowTrafficも）はエージェント専用、それ以外にスクリプトを挟める
+### エージェント専用のフック（DownloadBundle・Install・BlockTraffic・AllowTraffic）
 
-EC2/オンプレのフックのうち、DownloadBundle と Install（LB ありなら BlockTraffic と AllowTraffic も）は CodeDeploy エージェント専用。
-- スクリプトを挟めるのは ApplicationStop、BeforeInstall、AfterInstall、ApplicationStart、ValidateService など
+EC2 とオンプレのフックのうち、DownloadBundle と Install は CodeDeploy 自身が動かすので、スクリプトを書けない。ロードバランサーがあるときは BlockTraffic と AllowTraffic も同じ。
+- AllowTraffic は、インスタンスをターゲットグループに登録して、ヘルスチェックを通るのを待つだけ。スクリプトがないのでログは出ない。ここで止まってタイムアウトしたら、ヘルスチェックのパス・ポート・正常のしきい値と、セキュリティグループを確かめる
+- スクリプトを書けるのは ApplicationStop、BeforeInstall、AfterInstall、ApplicationStart、ValidateService など
 - 前提ソフトの導入は BeforeInstall に書く（ファイルが置かれる前に動く）
 
 ### ApplicationStop は前回成功したリビジョンのスクリプトが動く
