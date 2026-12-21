@@ -1,6 +1,6 @@
 # キーワード
 
-320語
+321語
 
 ## CodePipeline
 
@@ -1927,6 +1927,12 @@ App Runner・Fargate・Lambda は、サーバーのカーネルを AWS が管理
 - 1つのグループに2つ書くと、どちらかのタグが付いたインスタンス全部が対象になる
 
 ## Systems Manager
+
+### AWSSupport-TroubleshootEKSWorkerNode（ノードがクラスターに参加しない）
+
+ワーカーノードが EKS クラスターに参加しないとき、よくある原因をまとめて調べる SSM Automation のランブック。クラスター名とインスタンス ID を渡して動かす。
+- IAM ロール、サブネットのタグ、セキュリティグループ、クラスターエンドポイントへの DNS 解決と到達性を一度に確かめ、レポートを出す
+- Reachability Analyzer はネットワークの経路しか見ない。IAM やタグの不備は分からない
 
 ### {{ssm-secure:名前}}
 
