@@ -1,6 +1,6 @@
 # キーワード
 
-319語
+320語
 
 ## CodePipeline
 
@@ -49,6 +49,13 @@ CodePipeline のサービスロールに要る権限の一覧。
 - アーティファクトストア S3 の読み書きは必須。CMK なら KMS の Decrypt / GenerateDataKey
 - 各アクションの起動権限（codebuild:StartBuild、codedeploy:CreateDeployment、ecs:UpdateService、lambda:InvokeFunction など）とソース取得（codestar-connections:UseConnection など）
 - CloudFormation にロールを渡すなら iam:PassRole、クロスアカウントなら sts:AssumeRole
+
+### CodePipeline のクロスアカウントデプロイ（AssumeRole・KMS キー）
+
+ツール用アカウント A のパイプラインから、本番アカウント B にデプロイする構成。長期のアクセスキーは使わず、B のロールを引き受ける。
+- B にロールを作り、信頼ポリシーで A を許可する。A のパイプラインのサービスロールには、そのロールへの sts:AssumeRole を付ける
+- アーティファクトはカスタマー管理の KMS キーで暗号化し、バケットポリシーとキーポリシーで B のロールに読み取りと復号を許可する
+- aws/s3 のマネージドキーはキーポリシーを変えられないので、別アカウントに復号させられない
 
 ## CodeBuild / CodeCommit
 
