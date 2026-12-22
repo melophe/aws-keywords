@@ -1,6 +1,6 @@
 # キーワード
 
-415語
+473語
 
 ## CodePipeline
 
@@ -89,12 +89,6 @@ CodeCommit の EventBridge イベントは、Pull Request State Change と Repos
 
 ## CodeDeploy / SAM / CDK
 
-### continue-update-rollback / ResourcesToSkip
-
-UPDATE_ROLLBACK_FAILED のスタックを UPDATE_ROLLBACK_COMPLETE に戻す API。
-- 直せないリソースは ResourcesToSkip に論理 ID で指定（ネストは「子スタックの論理ID.リソースの論理ID」）
-- スキップしたリソースはテンプレートとずれるので、あとでドリフトを確認
-
 ### アプリケーション / デプロイグループ
 
 アプリケーション＝何を配るか（EC2/オンプレ、ECS、Lambda から1つ）。デプロイグループ＝どこへ・どう配るか。
@@ -113,12 +107,6 @@ EC2/オンプレでは、各インスタンスのエージェントが S3（ま�
 CodeDeploy で ECS の Blue/Green をするなら appspec.yaml と taskdef.json が必要。
 - ローリング更新なら、標準の Amazon ECS デプロイアクションと imagedefinitions.json（コンテナ名とイメージ URI）で足り、CodeDeploy は不要
 - appspec の Resources に置き換え用タスク定義、Hooks に検証用の Lambda を書く
-
-### AutoPublishAlias / DeploymentPreference
-
-AutoPublishAlias はデプロイごとに Lambda の新バージョンを発行し、エイリアスを向け直す。DeploymentPreference はその切り替え方。
-- DeploymentPreference は Type（Canary / Linear / AllAtOnce）、Alarms、Hooks（PreTraffic / PostTraffic）
-- 裏で CodeDeploy のアプリケーションとデプロイグループが自動で作られる
 
 ### CDK assertions / Aspects
 
@@ -166,13 +154,6 @@ ECR のレプリケーション設定で、リージョンやアカウントを�
 - 設定後に push されたイメージだけが複製される。既存は pull → タグ付け直し → push で手動コピー
 - プルスルーキャッシュは上流が障害中だと取れないので、DR には向かない
 
-### プルスルーキャッシュ
-
-上流レジストリ（ECR Public、Docker Hub など）を登録し、初回 pull のときに ECR が自分のリポジトリへ取り込む。
-- 上流と通信するのは ECR 自身なので、閉じた VPC に外への経路は不要
-- 上流が落ちると未キャッシュ分は取れない。DR はクロスリージョンレプリケーション
-- 認証が要る上流は Secrets Manager のシークレットが必要
-
 ### ecr.api / ecr.dkr / S3ゲートウェイエンドポイント
 
 閉じた VPC から ECR のイメージを pull するのに要る3つのエンドポイント。
@@ -184,12 +165,6 @@ ECR のレプリケーション設定で、リージョンやアカウントを�
 ECS の2種類のロール。実行ロールは ECS エージェントが、タスクロールはコンテナの中のアプリが使う。
 - 実行ロール＝ECR からの pull、CloudWatch Logs への送信、Secrets Manager / Parameter Store の値の取得
 - イメージを取れない・ログが出ない → 実行ロール、アプリが AWS API を呼べない → タスクロール
-
-### CodeArtifactドメイン / ドメインポリシー
-
-ドメイン＝リポジトリをまとめる箱。同じドメイン内ではパッケージを共有し、保存は重複しない。
-- ドメインは KMS キーで暗号化される（既定は AWS マネージドキー）
-- ドメインのリソースポリシーで、他アカウントに利用を許可できる（組織 ID での条件も可）
 
 ### aws:PrincipalOrgID
 
@@ -242,12 +217,6 @@ OIDC ID トークンのクレーム。aud＝トークンの対象（クライア
 
 ## 高可用性・DR
 
-### 加重ルーティング / TTL
-
-同じ名前・種類のレコードに重みを付けて、割合で振り分ける Route 53 のルーティング。
-- 重み 0 はふだん返さないが、0 より大きいレコードが全部異常なときだけ候補になる
-- TTL が長いと切り替えが遅れる。ALB の加重ターゲットグループは TTL を待たずに切り替わる
-
 ### オリジングループ
 
 CloudFront でプライマリとセカンダリの2つのオリジンを持ち、失敗時に切り替える。
@@ -259,19 +228,6 @@ CloudFront でプライマリとセカンダリの2つのオリジンを持ち�
 CloudFront のエッジとオリジンの間に置く、追加のキャッシュ層。
 - 複数のエッジからのリクエストをまとめてオリジンへ行くので、オリジンの負荷とコストを減らせる
 - オリジンに近いリージョンを選ぶ。オリジングループ（フェイルオーバー）とは目的が違う
-
-### マルチリージョンアクセスポイント
-
-複数リージョンの S3 バケットを、1つのグローバルエンドポイントで扱う機能。
-- いちばんレイテンシーの低いバケットへ振り分ける
-- フェイルオーバーコントロールで、リージョン単位にアクティブ / パッシブを切り替えられる
-- バケット間の同期は双方向のクロスリージョンレプリケーションで行う
-
-### Batch Replication
-
-レプリケーション設定より前からある既存オブジェクトや、複製に失敗したオブジェクトを複製する S3 のジョブ。
-- 通常のレプリケーションは設定後の新しいオブジェクトだけが対象
-- 完了レポートで結果を確認できる
 
 ### DynamoDB グローバルテーブル
 
@@ -345,12 +301,6 @@ Route 53 ARC の、人が明示的に切り替える On / Off スイッチ。ク
 - トラフィックダイヤルやヘルスチェックで、リージョン間の切り替えができる
 - CloudFront は HTTP のキャッシュ向け、Global Accelerator は TCP/UDP 全般で静的 IP が要るとき
 
-### API Gateway エッジ最適化 / リージョナルエンドポイント
-
-API Gateway のエンドポイントの種類。
-- エッジ最適化＝CloudFront のエッジ経由。リージョナル＝そのリージョンで直接（前段に自分の CloudFront を置くときも）。プライベート＝VPC エンドポイント経由だけ
-- カスタムドメインの証明書は、エッジ最適化なら us-east-1、リージョナルなら同じリージョンの ACM
-
 ### パイロットライト
 
 DB 層だけ継続して複製し（クロスリージョンリードレプリカ）、アプリ層は最小構成で待機する DR 戦略。
@@ -374,12 +324,6 @@ RTO＝復旧までにかかってよい時間（T＝Time）、RPO＝失ってよ
 - 既定のエンドポイントは常にライター行き。読み取りをリーダーへ分けるなら読み取り専用エンドポイントを作る
 - 認証情報は Secrets Manager で管理でき、IAM 認証も使える。フェイルオーバー時も接続を維持しやすい
 
-### SnapMirror
-
-FSx for NetApp ONTAP のボリュームを、別のファイルシステム（別リージョンも可）へ複製する仕組み。
-- 前提はクラスターピアリング → SVM ピアリング。差分ブロックだけ転送するので短い間隔で複製できる
-- SnapMirror 関係を break すると、宛先ボリュームが書き込み可能になる（DR の切り替え）
-
 ### 静的安定性
 
 障害が起きても、新しいリソースの起動やスケーリングに頼らず動き続けられる設計。
@@ -393,12 +337,6 @@ FSx for NetApp ONTAP のボリュームを、別のファイルシステム（�
 - 障害時に強制的に切り替えるフェイルオーバーとは別
 
 ## スケーリング・サーバーレス・ストリーム
-
-### maxReceiveCount（超えたらDLQ）
-
-SQS のリドライブポリシーの設定。受信回数がこの値を超えたメッセージを DLQ へ移す。
-- 可視性タイムアウト内に削除されないと、受信回数が増える
-- DLQ は元のキューと同じ種類（標準 / FIFO）にする
 
 ### バッチサイズ（SQS→Lambdaのまとめ受信数）
 
@@ -663,12 +601,6 @@ Systems Manager のコンソールで、マネージドノードを GUI で見�
 - 既存のインスタンスプロファイルとは共存できる。リージョンごとに1回設定
 - 前提は IMDSv2 と新しい SSM Agent
 
-### サブスクリプションフィルター
-
-ロググループのうちフィルターパターンに一致するログを、リアルタイムで Kinesis Data Streams、Firehose、Lambda、OpenSearch へ転送する仕組み。
-- メトリクスフィルターは一致したログを数値メトリクスにするだけで、本文は転送しない
-- 1つのロググループに付けられる数には上限がある
-
 ### アカウントレベルのサブスクリプションフィルター（PutAccountPolicy / SUBSCRIPTION_FILTER_POLICY）
 
 ロググループごとではなく、アカウント（そのリージョン）に置くサブスクリプションフィルター。
@@ -784,12 +716,6 @@ Firewall Manager のポリシーから外れたリソース（WAF の関連付�
 WAF の Allow と Block は終端アクションで、一致した時点で評価が終わる。Count は次のルールへ進む。
 - ルールは優先度の小さい順に評価される
 - 許可リスト型は、マネージドルール（SQLi など）を先に置き、IP セット一致で Allow、デフォルトアクションを Block にする
-
-### CloudTrail 証跡 / 整合性検証
-
-イベント履歴は90日だけ。長期保存は証跡を作って S3 に配信する（全リージョン、組織の証跡）。
-- 改ざん検知はログファイルの整合性検証（ダイジェストファイル）
-- 削除防止は S3 オブジェクトロック、暗号化は SSE-KMS、検索は Athena か CloudTrail Lake
 
 ### S3 オブジェクトロック
 
@@ -943,11 +869,6 @@ S3 バケットでサーバーアクセスログが有効かを検査する Conf
 アプリの設定や機能フラグを環境ごとに管理し、段階的に配る Systems Manager の機能。
 - JSON スキーマや Lambda のバリデーターで、誤った設定を配る前に止められる
 - デプロイ戦略で、何%ずつ・何分かけて配るかを決める
-
-### AppConfigベイク時間（配布後もアラーム監視→自動ロールバック）
-
-AppConfig で設定を配り終えたあとも、CloudWatch アラームを監視し続ける時間。
-- 監視中にアラームが ALARM になると、自動で前の設定にロールバックする
 
 ### Fleet Manager（マネージドノードをGUIで操作）
 
@@ -1192,12 +1113,6 @@ Git リポジトリのテンプレートを、スタックに自動で反映す�
 レジストリに登録するリソース定義の部品。タイプ名（例 MyOrg::S3::Bucket::MODULE）で呼ぶと、自分のスタックの中に展開される。
 - ネストスタック＝別のスタックを子として作る、Service Catalog 製品＝テンプレートを丸ごと起動する、との違い
 
-### カスタムリソース（Lambda）
-
-CloudFormation が対応していない処理を、スタックの作成・更新・削除に組み込む仕組み。
-- Lambda 関数（または SNS）を ServiceToken に指定する。結果は応答 URL に返し、返さないとタイムアウトで失敗する
-- 削除時にもイベントが来るので、後片付けも書ける
-
 ### SAM の CodeUri（ローカルパス→sam deploy でS3キーが変わる）
 
 CodeUri にローカルパスを書くと、sam package / sam deploy がコードを S3 に上げて、S3 の場所に書き換える。
@@ -1389,19 +1304,6 @@ CloudWatch メトリクスを機械学習で分析し、最適なサイズやタ
 - 管理アカウントからスイッチロールできる
 - 招待して入れた既存アカウントには作られないので、自分で作って管理アカウントを信頼させる
 
-### SCP（拒否リスト／許可リスト）
-
-権限を与えず、使える権限の上限（ガードレール）を決めるポリシー。
-- 基本は拒否リスト方式：FullAWSAccess を残して Deny を足す
-- 許可リスト方式なら FullAWSAccess を外し、許可したいものだけ Allow する
-- SCP で Allow しても、IAM 側の許可がなければ実行できない
-
-### SCPのDeny 2つの書き方（これをDeny／これ以外をDeny）
-
-①「これを Deny」＝Action で特定の操作を禁止。②「これ以外を Deny」＝NotAction や条件で例外以外を禁止。
-- 例：aws:RequestedRegion が承認リージョン以外なら Deny、aws:PrincipalArn がデプロイロール以外なら Deny
-- FullAWSAccess を残したまま Deny を足すのが定番
-
 ### CreateAccount（管理アカウントのみ）
 
 Organizations で新しい AWS アカウントを作る API。管理アカウントの認証情報でしか呼べない（委任管理者も不可）。
@@ -1413,12 +1315,6 @@ Organizations で新しい AWS アカウントを作る API。管理アカウン
 ロールを引き受けてよい相手（プリンシパル）を書く、ロール側の設定。
 - メンバーアカウントのロールの信頼ポリシーに管理アカウントを書けば、管理アカウントからスイッチロールできる
 - 招待したアカウントには OrganizationAccountAccessRole がないので、自分で作る
-
-### SCPのNull条件（lambda:VpcIds）
-
-Null 条件演算子は、条件キーがリクエストに含まれているかを調べる。
-- lambda:VpcIds が Null=true なら CreateFunction / UpdateFunctionConfiguration を Deny → VPC につながない Lambda を作成前に禁止
-- 作った後の検査なら Config、作る前に止めるなら SCP
 
 ### SCPは管理アカウントに効かない
 
@@ -1525,12 +1421,6 @@ Aurora Global Database の RPO の上限を秒で指定するクラスターパ�
 - ラグの小さいセカンダリが1つでもあれば、書き込みは続く
 
 ## ECR
-
-### ECRプルスルーキャッシュ
-
-上流レジストリのイメージを、初回 pull のときに自分の ECR へキャッシュする。
-- push のたびに自動でコピーする仕組みではない
-- 上流が障害中だと未キャッシュ分は取れないので、DR にはクロスリージョンレプリケーション
 
 ### AMI起動許可（Launch Permission：アカウントID／組織ARN／OU ARN）
 
@@ -1802,19 +1692,6 @@ EC2 とオンプレのフックのうち、DownloadBundle と Install は CodeDe
 - 指定しないと、AWS マネージドキー（aws/s3）が使われる。SSE-S3 も aws/s3 も AWS 側の管理
 - Jenkins の OS パッチやアップグレードをなくすなら、CodeBuild のマネージドイメージを使う
 
-### CodeBuild のキャッシュ（カスタム・Docker レイヤー・ソース）
-
-毎回同じものをダウンロードし直さないように、ビルドで使ったものを残しておく仕組み。カスタムキャッシュは、buildspec の cache の paths に書いたフォルダを残す。
-
-| ビルド | 残すフォルダの例 |
-|---|---|
-| Node.js | node_modules |
-| Java（Maven） | /root/.m2 |
-| Python | pip のキャッシュ |
-
-- ほかに、Git のソースを残すソースキャッシュと、Docker レイヤーを残すキャッシュ（特権モードが必要）がある
-- ローカルキャッシュはビルドのサーバーに置くので速いが、サーバーが変わると使えない。S3 キャッシュはどのサーバーでも使える
-
 ### /aws/reference/secretsmanager/
 
 Parameter Store の参照の形のまま、Secrets Manager の値を読める予約パス。
@@ -1933,13 +1810,6 @@ GitHub への push などで CodeBuild のビルドを起動する仕組み（Co
 - GitHub のトークンは Secrets Manager に置き、プロジェクトのソース認証に指定する（buildspec に平文で書かない）
 - 定期実行で変更を調べる方法は、push がトリガーにならない
 
-### Image Builder ディストリビューション設定
-
-作った AMI を、どのリージョン・アカウントへ配るかを決める設定。
-- AMI の共有は起動許可（launchPermission）。アカウント ID のほか、OU や組織の ARN を指定できる
-- AMI は RAM で共有できない（RAM で共有できるのはレシピ・コンポーネント・イメージ）
-- 起動テンプレートの更新と、SSM パラメータへの AMI ID の書き込みもできる
-
 ### CodeDeploy のタググループ（中は OR、外は AND）
 
 デプロイグループの EC2 タグの指定。同じグループの中のタグは OR（どちらか）、グループ同士は AND（両方）。
@@ -1976,12 +1846,6 @@ URL のパスで行き先を分けるもので、割合では分けられない�
 それ以外 → 旧バージョン
 ```
 
-### CodePipeline のステージ失敗を通知する（EventBridge）
-
-パイプライン・ステージ・アクションの状態変化は、EventBridge のイベントになる。
-- Stage Execution State Change の FAILED を拾う
-- 相手の形式が決まっているなら、Lambda や入力トランスフォーマーで整えて送る
-
 ### Parameter Store の別アカウント共有
 
 アドバンストパラメータは、RAM で別のアカウントに共有できる。
@@ -2003,12 +1867,6 @@ URL のパスで行き先を分けるもので、割合では分けられない�
 buildspec の pre_build でレプリカの最小数を上げ、post_build で元に戻す。
 - テストをしない間は、増やした分の料金がかからない
 
-### RDS のマルチ AZ 配置
-
-別の AZ に同期レプリカを持ち、障害時は自動でフェイルオーバーする。
-- データを失わず、接続先（エンドポイント）も変わらない
-- 読み取り分散が目的のリードレプリカ（非同期）とは別
-
 ### レイテンシールーティング＋ヘルスチェック
 
 Route 53 が、応答の速いリージョンへ案内する。異常なリージョンは外す。
@@ -2024,12 +1882,6 @@ Route 53 が、応答の速いリージョンへ案内する。異常なリー�
 エイリアス先の ALB などの状態を、そのままヘルス判定に使う設定。
 - Yes にすると、ALB のターゲットが全滅したときに別のレコードへ切り替わる
 - 別のヘルスチェックを作らなくてよい
-
-### AWS Backup のクロスアカウントコピー
-
-別のアカウントのボールトへ、バックアップをコピーする。
-- コピー先ボールトのアクセスポリシーと、KMS キーポリシーの両方で許可する
-- AWS マネージドキーで暗号化したままでは渡せないものがあるので、カスタマー管理キーを使う
 
 ### EC2 の自動復旧（recover アクション）
 
@@ -2063,24 +1915,11 @@ GuardDuty の検出結果などから、何が起きたかを時系列とグラ�
 委任管理者を決め、全アカウントの検出結果を1か所に集める。
 - 新しいアカウントは自動有効化し、複数リージョンはクロスリージョン集約でまとめる
 
-### Network Firewall
-
-VPC の出入りを検査して止めるファイアウォール。HTTP 以外の通信も扱える。
-- 通信を通すには、ルートテーブルをファイアウォールのエンドポイントに向ける
-- インターネットから入る側は、IGW のルートテーブルも使う
-- 悪意のある IP は、EventBridge → Lambda でルールに足せる
-
 ### 侵害が疑われる EC2 を止めずに隔離する
 
 ルールのないセキュリティグループに差し替えて、通信を止める。
 - 台は動いたままなので、調査できる
 - すでに追跡されている接続は残ることがある
-
-### 作成した人をタグに付ける・作られたら止める
-
-CloudTrail のイベントを EventBridge で拾い、Lambda で対処する。
-- RunInstances の userIdentity を使い、起動した人の名前をタグに付ける
-- CreateUser を拾い、アクセスキーを無効にして通知する
 
 ### 漏れたアクセスキーを自動で無効にする
 
@@ -2114,12 +1953,6 @@ PrincipalOrgPaths などの条件を効かせるには、呼び出し元が誰�
 Lambda を挟まず、API Gateway から S3 の PutObject などを直接呼ぶ。
 - サーバーも関数も管理しないで、アップロードの API を作れる
 
-### AD Connector と Identity Center
-
-AD Connector は、オンプレの AD をそのまま認証に使うための中継。
-- AD のデータを AWS にコピーしない
-- Identity Center の日常の管理は、委任管理者のメンバーアカウントに任せられる
-
 ### EC2 の ABAC（起動時のタグ）
 
 同じタグを持つ人とリソースだけ操作を許可する。
@@ -2131,22 +1964,11 @@ AD Connector は、オンプレの AD をそのまま認証に使うための中
 DB のパラメータグループで、暗号化していない接続を断る。
 - PostgreSQL と SQL Server は rds.force_ssl=1、MySQL は require_secure_transport
 
-### CloudWatch Logs のデータ保護ポリシー
-
-ログの中の機密データを、見るときに伏せる設定。
-- 独自の形式は、カスタムデータ識別子で指定する
-- 伏せた値を見るには logs:Unmask が要る。保存と検索はそのまま
-
 ### 取り込み量が増えたロググループを探す（IncomingBytes）
 
 AWS/Logs の IncomingBytes を、ロググループごとに見る。
 - SORT などの数式で、多い順に並べられる
 - Logs Insights と違い、クエリの料金がかからない
-
-### CloudWatch クロスアカウントオブザーバビリティ
-
-監視用アカウントから、ほかのアカウントのログやメトリクスを直接見る仕組み。
-- データはコピーしないので、過去の分もそのまま検索できる
 
 ### EKS のコントロールプレーンのログ
 
@@ -2158,11 +1980,6 @@ API や監査のログは、クラスターの設定で有効にすると CloudW
 
 ルールグループで条件を決め、Alertmanager の sns_configs で SNS に送る。
 - SNS のトピックポリシーで aps.amazonaws.com を許可する
-
-### HPA と Cluster Autoscaler
-
-HPA は Pod の数、Cluster Autoscaler はノードの数を増減する。
-- HPA の CPU 指標には Metrics Server が要る
 
 ### EKS で kubectl が Unauthorized（aws-auth / アクセスエントリ）
 
@@ -2190,11 +2007,6 @@ IAM で認証できても、クラスター側の権限に対応付けないと�
 1つの出来事を、複数の SQS に配って別々に処理する。
 - 並列の数や再試行、DLQ を処理ごとに決められる
 - SQS にたまるので、処理側が止まっても失われない
-
-### EventBridge で別アカウントのイベントを集める
-
-中央のイベントバスのポリシーで、events:PutEvents を許可する。
-- aws:PrincipalOrgID で、組織のアカウントだけにできる
 
 ### スタックの更新が成功したら Lambda を動かす
 
@@ -2485,11 +2297,6 @@ V2 はタグ・ブランチ・ファイルパスで起動を絞れて、実行�
 - 一部の利用者だけに流す A/B は、Route 53 の加重ルーティングでする
 - DB は環境の外に置く（環境を消しても残る）
 
-### CodeCommit を別のリージョンへ複製する
-
-自動の複製機能はないので、変更のイベントで CodeBuild を動かして写す。
-- git clone --mirror して git push --mirror する
-
 ### Aurora のエンドポイント（クラスター / リーダー）
 
 クラスターエンドポイントはいまの書き込み先、リーダーエンドポイントはレプリカを指す。
@@ -2571,11 +2378,6 @@ OIDC プロバイダーを作らずに、Pod ごとに IAM ロールを渡す仕
 - Pod Identity エージェントのアドオンを入れ、ロールは pods.eks.amazonaws.com を信頼する
 - サービスアカウントとロールの関連付け（Association）を作る。コードは変えない
 
-### StackSets の失敗を1か所で知らせる
-
-StackInstance Status Change のイベントは、StackSet を管理するアカウントの EventBridge に届く。
-- 通知の SNS トピックは1つで済む
-
 ### S3 RTC / 双方向レプリケーション
 
 RTC はオブジェクトの99.99%を15分以内に複製し、SLA が付く。双方向は2つのバケットで互いに複製する。
@@ -2592,12 +2394,6 @@ RTC はオブジェクトの99.99%を15分以内に複製し、SLA が付く。�
 
 L1 は CloudFormation のリソースそのまま、L2 は既定値とヘルパー付き、L3 は複数をまとめた部品。
 - 社内で配る共通の構成は L3 にして、違いは props で受け取る
-
-### Macie の料金を下げる
-
-検出の範囲を落とさずに、調べる量を減らす。
-- 機密データのないバケット（ログ用など）を対象から外す
-- 毎回全部ではなく、増えた・変わったオブジェクトだけを調べる
 
 ### ログを長く安く保管する
 
@@ -2616,3 +2412,579 @@ VPN 1本にはトンネルが2つあるが、オンプレ側の機器が1台だ�
 値を取るには GetSecretValue の許可と、KMS の復号の両方が要る。
 - シークレットのリソースポリシーで呼べるロールを絞り、CMK のキーポリシーでも復号を絞る
 - aws/secretsmanager キーはキーポリシーを編集できない
+
+### AutoPublishAlias / DeploymentPreference
+
+AutoPublishAlias はデプロイごとに Lambda の新バージョンを発行し、エイリアスを向け直す。DeploymentPreference はその切り替え方（裏で CodeDeploy が動く）。
+- DeploymentPreference は Type（Canary / Linear / AllAtOnce）、Alarms、Hooks（PreTraffic / PostTraffic）
+- PreTraffic は切り替え前に1回動くだけ。移行中のエラー急増は Alarms で見て戻す
+- AllAtOnce は一気に切り替わるので、段階的な移行にならない
+
+### ECR プルスルーキャッシュ
+
+上流レジストリ（ECR Public、Docker Hub など）を登録し、初回 pull のときに自分の ECR へ取り込む。
+- 上流と通信するのは ECR 自身なので、閉じた VPC に外への経路は不要
+- 認証が要る上流は、名前が ecr-pullthroughcache/ で始まる Secrets Manager のシークレットを使う
+- 上流が落ちると未キャッシュ分は取れない。DR にはクロスリージョンレプリケーション
+
+### CodeArtifactドメイン / ドメインポリシー
+
+ドメイン＝リポジトリをまとめる箱。同じドメイン内ではパッケージの保存が重複せず、認証もまとまる。KMS キーで暗号化される。
+- 他アカウントの利用はドメインポリシーで許可する（aws:PrincipalOrgID で組織全体にできる）。RAM では共有しない
+- アップストリームにできるのは同じドメインのリポジトリだけ
+- 組織で共通化するなら、ドメインは1つにして各チームがリポジトリを持つ
+
+### SnapMirror
+
+FSx for NetApp ONTAP のボリュームを、別のファイルシステム（別リージョンも可）へ差分だけ複製する仕組み。
+- 前提はクラスターピアリング → SVM ピアリング。break すると宛先が書き込み可能になる
+- 最短5分間隔にできる。AWS Backup や DataSync の定期実行は最短1時間
+- FlexCache は読まれた分だけのキャッシュで、DR の複製にはならない
+
+### カスタムリソース（Lambda）
+
+CloudFormation が対応していない処理を、スタックの作成・更新・削除に組み込む仕組み。結果は ResponseURL へ返す。
+- 成功でも例外でも SUCCESS / FAILED を返さないと、CREATE_IN_PROGRESS のまま止まる（cfn-signal は使えない）
+- Conditions では既存リソースがあるかを調べられない。今の状態で処理を分けるならカスタムリソース
+- 削除のときもイベントが来るので、後片付けも書ける
+
+### 加重ルーティング / TTL
+
+同じ名前・種類のレコードに重みを付けて、割合で振り分ける Route 53 のルーティング。
+- 重み 0 はふだん返さないが、0 より大きいレコードが全部異常なときだけ候補になる
+- 重みを 0 にしても、キャッシュは変更前の TTL が切れるまで残る。古い環境はそれを待ってから止める
+- TTL を短くするなら、切り替えより前（古い TTL の分以上）に下げておく
+
+### マルチリージョンアクセスポイント
+
+複数リージョンの S3 バケットを、1つのグローバルエンドポイントで扱う機能。同期は双方向レプリケーションで行う。
+- ふだんはレイテンシーが低いバケットへ振り分ける。アクティブ / パッシブの切り替えは、ルート変更の API（SubmitMultiRegionAccessPointRoutes）で行う
+- アクセスポイント自体には複製の機能がない
+- DNS の CNAME で別名のバケットに向けても、S3 はバケット名で処理するので動かない
+
+### Batch Replication
+
+レプリケーション設定より前からある既存オブジェクトや、複製に失敗したオブジェクトを複製する S3 のジョブ。
+- 通常のレプリケーションは設定後の新しいオブジェクトだけが対象
+- ロールの信頼ポリシーは、s3.amazonaws.com（通常の複製）と batchoperations.s3.amazonaws.com（ジョブ）の両方
+
+### API Gateway エッジ最適化 / リージョナルエンドポイント
+
+API Gateway のエンドポイントの種類。エッジ最適化＝CloudFront 経由、リージョナル＝そのリージョンで直接、プライベート＝VPC エンドポイント経由だけ。
+- 同じカスタムドメインを複数リージョンに置くならリージョナル（エッジ最適化は重複して登録できない）
+- カスタムドメインの証明書は、エッジ最適化なら us-east-1、リージョナルなら同じリージョンの ACM
+
+### AWS Backup のクロスアカウントコピー
+
+別のアカウントのボールトへ、バックアップをコピーする。
+- コピー先ボールトのアクセスポリシーと、KMS キーポリシーの両方で許可する
+- AWS マネージドキーは別アカウントに使わせられないので、カスタマー管理キーを使う
+- ボールトの暗号化キーは後から変えられないので、作り直す。ボールトは RAM で共有できない
+
+### サブスクリプションフィルター
+
+ロググループのうちパターンに一致するログを、リアルタイムで Kinesis Data Streams、Firehose、Lambda、OpenSearch へ転送する仕組み。
+- SNS や S3 は送信先に直接指定できない（通知はメトリクスフィルター＋アラーム、S3 は Firehose 経由）
+- メトリクスフィルターは数値にするだけで、本文は転送しない
+
+### SCPのDeny 2つの書き方（これをDeny／これ以外をDeny）
+
+①「これを Deny」＝Action で特定の操作を禁止。②「これ以外を Deny」＝NotAction や条件で例外以外を禁止。
+- リージョン制限では、IAM などのグローバルサービスを NotAction で外す
+- 特定のロールだけ例外にするなら aws:PrincipalArn（引き受けたセッションでもロールの ARN で判定される）
+- 緊急対応チームには、例外のロールを引き受けさせれば、SCP を外さずに済む
+
+### SCPのNull条件（lambda:VpcIds）
+
+Null 条件演算子は、条件キーがリクエストに含まれているかを調べる。
+- lambda:VpcIds が Null=true なら CreateFunction / UpdateFunctionConfiguration を Deny → VPC につながない Lambda を作成前に禁止
+- S3 の暗号化を強制するときも、ヘッダーが違う場合の Deny とは別に、ヘッダーがない場合（Null）も Deny する
+- 作った後の検査なら Config、作る前に止めるなら SCP
+
+### SCP（拒否リスト／許可リスト）
+
+権限を与えず、使える権限の上限（ガードレール）を決めるポリシー。
+- 拒否リスト＝FullAWSAccess を残して Deny を足す。許可リスト＝FullAWSAccess を外して許可分だけ Allow（新サービスも自動で拒否）
+- 許可リストは sts:AssumeRole や iam:PassRole など周辺の操作の書き忘れで、EC2 の操作まで失敗する
+- SCP で Allow しても、IAM 側の許可がなければ実行できない
+
+### CloudTrail 証跡 / 整合性検証
+
+イベント履歴は90日だけ。長期保存は証跡を作って S3 に配信する。
+- 組織の証跡は全メンバー（新規も）に当たり、メンバー側からは止められない
+- 改ざん検知はログファイルの整合性検証、削除防止は S3 オブジェクトロックやバケットポリシー、暗号化は SSE-KMS、検索は Athena か CloudTrail Lake
+- StopLogging / DeleteTrail / UpdateTrail を SCP で拒否すると、メンバーのルートユーザーも止められる
+
+### CodeBuild のキャッシュ（カスタム・Docker レイヤー・ソース）
+
+毎回同じものを取り直さないように、ビルドで使ったものを残す仕組み。カスタムキャッシュは buildspec の cache の paths に書いたフォルダを残す。
+
+| ビルド | 残すフォルダの例 |
+|---|---|
+| Node.js | node_modules |
+| Java（Maven） | /root/.m2 |
+| Python | pip のキャッシュ |
+
+- モードは LOCAL_SOURCE_CACHE / LOCAL_DOCKER_LAYER_CACHE（特権モードが必要）/ LOCAL_CUSTOM_CACHE
+- ローカルは追加の保存料がないが、同じサーバーが使われる保証はない。S3 キャッシュはどのサーバーでも使える
+
+### maxReceiveCount（超えたらDLQ）
+
+SQS のリドライブポリシーの設定。受信回数がこの値を超えたメッセージを DLQ へ移す。
+- 可視性タイムアウト内に削除されないと受信回数が増える。DLQ は元のキューと同じ種類にする。原因を直したら DLQ リドライブで元のキューへ戻せる
+- Lambda の失敗時の送信先や MaximumRetryAttempts は非同期呼び出しやストリーム用で、SQS には効かない
+- 1 にすると、一時的なエラーでもすぐ DLQ に行く
+
+### continue-update-rollback / ResourcesToSkip
+
+UPDATE_ROLLBACK_FAILED のスタックを UPDATE_ROLLBACK_COMPLETE に戻す API。原因を手で直してから実行する。
+- この状態では update-stack できない。cancel-update-stack は更新中だけ
+- 直せないリソースは ResourcesToSkip に論理 ID で指定し（ネストは「子スタックの論理ID.リソースの論理ID」）、あとでドリフトを確認する
+
+### AD Connector と Identity Center
+
+AD Connector は、オンプレの AD をそのまま認証に使うための中継（データは AWS にコピーしない）。
+- Identity Center の組織のインスタンスは、管理アカウントで有効化する
+- 日常の管理は委任管理者のアカウントに任せる（権限は AWSSSOMemberAccountAdministrator）
+
+### StackSets の失敗を1か所で知らせる
+
+StackInstance Status Change のイベントは、StackSet を管理するアカウントの EventBridge に届くので、SNS トピックは1つで済む。
+- 作る順番は、親テンプレートにネストスタックを並べて DependsOn で持たせる（StackSet を分けると順番は保証されない）
+- スタックの NotificationARNs は同じリージョンのトピックが要るので、リージョンごとに必要になる
+
+### CodePipeline のステージ失敗を通知する（EventBridge）
+
+パイプライン・ステージ・アクションの状態変化は、EventBridge のイベントになる。
+- ステージの失敗は Stage Execution State Change の FAILED
+- 承認の拒否だけなら Action Execution State Change の category=Approval かつ FAILED
+- 相手の形式が決まっているなら、Lambda や入力トランスフォーマーで整えて送る
+
+### HPA と Cluster Autoscaler
+
+HPA は Pod の数、Cluster Autoscaler はノードの数を増減する（置けない Pending の Pod を見て ASG を増やす）。
+- HPA の CPU 指標には Metrics Server が要る
+- VPA は Pod のリクエスト値を変えるもので、Pod の数は増えない
+
+### Macie の料金を下げる
+
+検出の範囲を落とさずに、調べる量を減らす。
+- 機密データのないバケット（ログ用など）を自動検出の対象から外す
+- 毎回全部ではなく、増えた・変わったオブジェクトだけを定期ジョブで調べる
+- サンプリングの割合を下げると安くなるが、検出の範囲も落ちる
+
+### AppConfigベイク時間（配布後もアラーム監視→自動ロールバック）
+
+AppConfig で設定を配り終えたあとも、CloudWatch アラームを監視し続ける時間。
+- アラームは環境のモニターに登録する（DescribeAlarms できるロールも指定する）
+- 配布中と監視中に ALARM になると、自動で前の設定に戻る
+
+### CodeCommit を別のリージョンへ複製する
+
+自動の複製機能はないので、変更のイベントで CodeBuild を動かし、git clone --mirror して git push --mirror する。
+- CodeCommit は EventBridge ルールのターゲットにできない
+- AWS Backup の対象外
+
+### RDS のマルチ AZ 配置
+
+別の AZ に同期レプリカを持ち、障害時は自動でフェイルオーバーする。データを失わず、エンドポイントも変わらない。
+- スタンバイには接続できない（テストや読み取りには使えない）
+- 読み取り分散が目的のリードレプリカ（非同期）とは別
+
+### CloudWatch Logs のデータ保護ポリシー
+
+ログの中の機密データを、見るときに伏せる設定。保存と検索はそのまま。
+- 独自の形式は、正規表現のカスタムデータ識別子で指定する
+- 伏せた値を見るには logs:Unmask が要る。logs:* を持つ人には含まれるので、明示的に Deny する
+
+### Network Firewall
+
+VPC の出入りを検査して止めるファイアウォール。HTTP 以外の通信も扱える。
+- 出る側はサブネットのルートテーブル、入る側は IGW に付けたゲートウェイルートテーブルをエンドポイントへ向ける
+- ゲートウェイルートテーブルの送信先は VPC 内の CIDR だけ
+- 悪意のある IP は、EventBridge → Lambda でルールに足せる
+
+### EventBridge で別アカウントのイベントを集める
+
+AWS のイベントは起きたアカウント・リージョンのデフォルトバスにしか届かないので、送る側のルールで中央のバスへ転送する。
+- 中央のバスのリソースベースポリシーで events:PutEvents を許可する（バスは RAM で共有できない）
+- aws:PrincipalOrgID を条件にすると、アカウントが増えても設定を変えなくてよい
+
+### CloudWatch クロスアカウントオブザーバビリティ
+
+監視用アカウントから、ほかのアカウントのログやメトリクスを直接見る仕組み。
+- 監視側にシンク、ソース側にリンクを作る（組織単位で配れる）
+- データはコピーしないので、設定前の分も横断して検索できる
+
+### 作成した人をタグに付ける・作られたら止める
+
+CloudTrail のイベントを EventBridge で拾い、Lambda で対処する。
+- RunInstances の userIdentity を使い、起動した人の ARN をタグに付ける（状態変化のイベントには起動者がない）
+- CreateUser を拾ったら、アクセスキーを Inactive にし、DeleteLoginProfile でパスワードも消す
+
+### Image Builder ディストリビューション設定
+
+作った AMI を、どのリージョン・アカウントへ配るかを決める設定。
+- 共有は起動許可（アカウント ID、OU や組織の ARN）。AMI は RAM で共有できない
+- 起動テンプレートを指定すると新しいバージョンが作られる。ASG は $Latest を参照しておく
+- SSM パラメータへの AMI ID の書き込みもできる
+
+### S3 デプロイアクション（静的サイト）
+
+CodePipeline の標準アクションで、ビルドの成果物を S3 バケットに配置する。
+- CodeDeploy の配り先は EC2 とオンプレ、ECS、Lambda で、S3 は指定できない
+- buildspec で aws s3 sync するより、ビルドと配置が分かれて、間に検証や承認を挟める
+
+### 承認の記録を長く残す（CloudTrail）
+
+誰がいつ承認したかは、PutApprovalResult の呼び出しとして CloudTrail に残る。
+- 証跡で S3 に配信し、ライフサイクルとオブジェクトロックで保管、Athena で検索する
+- 承認依頼の通知やステージの状態変化イベントには、承認した人が入らない
+
+### CodeConnections（GitHub などとの接続）
+
+CodePipeline や CodeBuild、CloudFormation の Git sync が、GitHub などのリポジトリにつなぐための接続。
+- 作ったあと、接続先（GitHub 側）で承認して使えるようになる
+- リージョンごとのリソースなので、使うリージョンで作る
+
+### スキャン結果でパイプラインを止める（ECR → 承認アクション）
+
+ECR や Inspector はパイプラインに合否を返せないので、間に Lambda を入れる。
+- スキャン完了のイベントを EventBridge で拾い、Lambda が DescribeImageScanFindings で件数を見る
+- PutApprovalResult で、デプロイ前の承認アクションを承認か却下にする
+
+### Inspector の検出結果を通知（EventBridge）
+
+検出結果は aws.inspector2 のイベントになるので、重大度で絞って SNS へ送れる。
+- CRITICAL だけ、fixAvailable が YES だけ、のようにイベントパターンで絞れる
+- Image Builder のパイプラインを起動して、直したイメージを作り直すこともできる
+
+### 別アカウントの ECR から pull する
+
+持ち主側のリポジトリポリシーと、使う側のタスク実行ロールの両方で許可する。
+- リポジトリポリシーで BatchGetImage と GetDownloadUrlForLayer を許可する
+- GetAuthorizationToken はレジストリ全体の操作なので、ロールの IAM ポリシーに付ける
+
+### aws codeartifact login（pip や npm の認証）
+
+一時トークンを取って、pip や npm の接続先と認証を設定するコマンド。
+- トークンは最大12時間なので、ビルドのたびに実行する
+- 呼ぶロールに GetAuthorizationToken と sts:GetServiceBearerToken などが要る
+
+### CloudFront のキャッシュ無効化（CreateInvalidation）
+
+S3 のファイルを差し替えても、TTL が切れるまで古い内容が配られるので、無効化する。
+- CodePipeline に専用のアクションはないので、Lambda 呼び出しアクションか buildspec で実行する
+- API Gateway の SDK は GetSdk で取り出して S3 に置ける
+
+### CodeDeploy の事前定義のデプロイ設定
+
+名前は CodeDeployDefault. で始まる。配り先の種類で使えるものが違う。
+
+| 配り先 | 例 |
+|---|---|
+| EC2 / オンプレ | OneAtATime、HalfAtATime、AllAtOnce |
+| Lambda | LambdaCanary10Percent5Minutes、LambdaLinear10PercentEvery1Minute、LambdaAllAtOnce |
+| ECS | ECSCanary10Percent5Minutes、ECSLinear10PercentEvery1Minutes、ECSAllAtOnce |
+
+### CodeDeployLambdaAliasUpdate（UpdatePolicy）
+
+CloudFormation の AWS::Lambda::Alias に付けて、エイリアスの切り替えを CodeDeploy にさせる設定。
+- ECS サービスには使えない（ECS は AWS::CodeDeployBlueGreen の Transform と Hooks）
+
+### ネストスタックと Export の使い分け
+
+一緒に更新するならネストスタック、チームごとに別々に更新するなら独立したスタックと Export / Fn::ImportValue。
+- ネストの子はルートから更新するので、変更セットにほかの部分の差分も出る
+- Parameter Store 経由の受け渡しは、参照中でも元を消せる
+
+### スタックポリシー
+
+スタックの更新のときに、指定したリソースの変更や置換を防ぐポリシー。
+- コンソールや CLI で直接行う変更は止められない
+- 呼び出す人ごとの条件は書けない
+
+### CloudFormation のロールバックトリガー
+
+スタックの作成・更新中と、その後の監視時間に CloudWatch アラームが鳴ったら、ロールバックする設定。
+- 監視するアラームと監視時間を指定する
+- 起動に失敗し続ける ECS は、サーキットブレーカーの方が早く確実
+
+### 中身のある S3 バケットをスタックと一緒に消す
+
+CloudFormation は空でないバケットを消せないので、中身を消すカスタムリソースを足す。
+- カスタムリソースをバケットに依存させると、削除は逆順なので、先に Lambda が中身を消す
+- バージョニングがあるバケットは、ListObjectVersions で全バージョンと削除マーカーも消す
+- DeletionPolicy: Delete は既定値で、中身は消さない
+
+### クロスアカウントの AssumeRole（3点セット）
+
+別アカウントのリソースを一時認証情報で操作するときに必要な3つ。
+- 入られる側のロールの信頼ポリシーで、呼ぶ側のロールを指定する
+- 入られる側のロールに、操作の権限を付ける
+- 呼ぶ側のロールに、相手のロール ARN への sts:AssumeRole を付ける
+
+### Config を止めさせない SCP
+
+メンバーアカウントの管理者が検査を無効にできないように、SCP で拒否する。
+- StopConfigurationRecorder、DeleteConfigurationRecorder、DeleteConfigRule を Deny する
+- Security Hub のコントロールの多くは裏で Config を使うので、レコーダーが止まると評価も止まる
+
+### パッチグループ
+
+どのインスタンスにどのパッチベースラインを当てるかを、タグでまとめる単位。
+- 1つのパッチグループに関連付けられるベースラインは、OS ごとに1つ
+- 2つ目を関連付けても、追加ではなく置き換えになる
+
+### メンテナンスウィンドウ
+
+作業をしてよい時間帯を決めて、その中でタスクを実行する Systems Manager の機能。
+- 開始のスケジュール、長さ（期間）、終了の何時間前に新しいタスクを止めるか（カットオフ）を決める
+- パッチは AWS-RunPatchBaseline をタスクに登録する
+
+### ec2-managedinstance-association-compliance-status-check
+
+State Manager の関連付けが準拠しているかを評価する Config マネージドルール。
+- 非準拠を EventBridge → SNS で知らせれば、EC2 とオンプレの設定のずれに気づける
+
+### タグポリシーと必須タグの強制
+
+タグポリシーは表記をそろえるのが中心で、タグなしの作成は一律には止められない。
+- 作成を止めるなら、SCP で aws:RequestTag の有無を条件に Deny する
+- Config の required-tags は作った後の検出
+- Service Catalog の TagOptions は、Service Catalog から作る分だけ
+
+### OpenSearch のクロスクラスターレプリケーション
+
+別のドメイン（別リージョンも可）のインデックスを、継続して複製する機能。
+- 受ける側のクラスターが取りに行く
+- スナップショットからの復元より、DR の復旧が速い
+
+### Aurora Global Database の切り替え
+
+セカンダリは読み取り専用で、遅延はふつう1秒未満。
+- 計画的な移動はスイッチオーバー（損失なし）、障害時はフェイルオーバー（--allow-data-loss）
+- 書き込み転送はセカンダリで受けた書き込みをプライマリへ送るだけで、書き込み先は変わらない
+- クラスター全体が複製されるので、外に出せないデータは別のクラスターに分ける
+
+### Route 53 のルーティングポリシー（使い分け）
+
+何を基準に返すレコードを選ぶかの違い。
+
+| ポリシー | 基準 |
+|---|---|
+| レイテンシー | 応答が速いリージョン |
+| 加重 | 決めた割合 |
+| フェイルオーバー | プライマリが異常ならセカンダリ |
+| 位置情報 / 地理的近接性 | 利用者の場所 / 距離とバイアス |
+| マルチバリュー回答 | 正常なものを複数返す |
+
+### Lambda の接続はハンドラーの外で作る
+
+DB の接続などは初期化の部分で作ると、同じ実行環境の次の呼び出しで使い回せる。
+- ハンドラーの中で毎回開いて閉じると、急増時に接続数の上限に達する
+- 環境をまたいでまとめるのは RDS Proxy
+
+### Lambda のスロットリングは Errors に出ない
+
+同時実行数の上限で実行できなかった分は、Errors ではなく Throttles のメトリクスに出る。
+- エラー率が0でもキューがたまるなら、同時実行の上限を疑う
+
+### SnapStart
+
+公開したバージョンの初期化済みの状態を保存して、コールドスタートを短くする Lambda の機能。
+- 初期化をなくすわけではない。決まった数を常に温めるのは Provisioned concurrency
+- Provisioned concurrency とは併用できない。どちらも $LATEST には使えない
+
+### EKS on Fargate の監視と権限
+
+Fargate にはノードがないので、DaemonSet もインスタンスプロファイルも使えない。
+- Pod に権限を渡すのは IRSA（Pod Identity は Fargate では使えない）
+- ログやメトリクスの送信だけなら CloudWatchAgentServerPolicy で足りる
+
+### CloudWatch Logs のエクスポートタスク（CreateExportTask）
+
+ロググループのログを、まとめて S3 へ書き出すバッチの機能。
+- リアルタイムではなく、遅れがある。同時に動かせるのは1つだけ
+- 継続して送るなら、サブスクリプションフィルター → Firehose → S3
+
+### ステップスケーリング（トリガーは CloudWatch アラーム）
+
+アラームの超え方の大きさに応じて、決めた数だけ増減するスケーリング。
+- 独自の指標を使うには、まず CloudWatch のカスタムメトリクスにする
+- Prometheus 形式の値は、CloudWatch エージェントのサイドカーで取り込める
+
+### SQS のメトリクス
+
+キューのたまり具合と流れを見る指標。
+- ApproximateNumberOfMessagesVisible＝受信できる待ちの件数、NotVisible＝処理中、Delayed＝遅延中
+- ApproximateAgeOfOldestMessage は件数ではなく、いちばん古いメッセージの秒数
+- NumberOfMessagesSent は流れ込んだ量で、残っている量ではない
+
+### EC2 Instance Connect Endpoint
+
+パブリック IP なしのインスタンスに、IAM で許可して SSH や RDP で入るためのエンドポイント。
+- 踏み台は不要になるが、SSH のままで、ポートは開ける必要がある
+- ポートを開けず、操作ログも残すなら Session Manager
+
+### EventBridge のアーカイブとリプレイ
+
+イベントバスに届いたイベントを保存して、あとで同じバスに流し直す機能。
+- パターンに合うイベントを全部ためるもので、配信に失敗した分だけではない（それは DLQ）
+- 届いた中身を確かめるなら、ルールのターゲットに CloudWatch Logs を足す
+
+### S3 の EventBridge 通知
+
+バケットで有効にすると、オブジェクトの作成や削除などが EventBridge に届く。
+- ルールから Step Functions などを直接起動でき、中継の Lambda が要らない
+- 条件の絞り込みや、複数ターゲットへの配信がしやすい
+
+### S3 の読み取りを知る（データイベント）
+
+S3 のイベント通知は作成や削除などの変化だけで、ダウンロードは拾えない。
+- GetObject は CloudTrail のデータイベント。証跡で有効にすると EventBridge でも拾える
+- サーバーアクセスログはベストエフォートで、すぐ通知する用途には向かない
+
+### CloudWatch アラームから Automation を動かす
+
+アラームの状態変化を EventBridge で拾い、ターゲットに SSM Automation を指定する。
+- SNS から Automation は直接呼べない（Lambda が要る）
+- インスタンスを再起動せず、プロセスだけ再起動するなら aws:runCommand で systemctl
+
+### KMS はキーポリシーが起点
+
+キーポリシーで許可していないと、IAM ポリシーで kms:Decrypt を付けても使えない。
+- シークレットや S3 の権限があっても AccessDenied になるときは、CMK のキーポリシーを確かめる
+- AWS マネージドキーはキーポリシーを編集できないので、他アカウントに使わせられない
+
+### 実効権限の重なり
+
+操作できるのは、SCP、アクセス許可の境界、ID ポリシー、リソースポリシーを合わせて許可された分だけ。
+- 明示的な Deny はどこにあっても勝つ
+- 両側で許可しているのに AccessDenied なら、SCP と境界を確かめる
+
+### aws:SourceIp と aws:VpcSourceIp
+
+呼び出し元の IP を表す条件キー。通り道で使えるほうが違う。
+- aws:SourceIp＝インターネット経由の呼び出しのパブリック IP
+- aws:VpcSourceIp＝VPC エンドポイント経由の呼び出しのプライベート IP
+
+### S3 の MFA Delete
+
+オブジェクトのバージョンの完全削除や、バージョニングの停止に MFA を求める設定。
+- バージョニングが前提
+- 有効にできるのはルートユーザーだけ（CLI か API）
+
+### セキュリティグループとネットワーク ACL の違い
+
+SG はインスタンス側で許可だけを書き、NACL はサブネット単位で許可と拒否を書ける。
+- SG はステートフル（戻りは自動で通る）、NACL はステートレス
+- 特定の IP を拒否したいときは、SG ではできない
+
+### Route 53 Resolver DNS Firewall
+
+VPC からの DNS の問い合わせを、ドメインの一覧で許可・遮断する機能。
+- IP アドレスを直接指定した通信は止められない（IP で止めるなら Network Firewall）
+
+### ゲートウェイ型エンドポイントは S3 と DynamoDB だけ
+
+ルートテーブルに経路を足すタイプのエンドポイント。ほかのサービスはインターフェイス型。
+- 同じリージョンのサービスだけに届く
+- オンプレから VPN 越しには使えない
+
+### eip-attached は未使用の EIP を見つけるルール
+
+Elastic IP がインスタンスなどに使われていないと非準拠にする Config マネージドルール。
+- 「EIP を付けさせない」には使えない（予防は SCP で AssociateAddress を Deny）
+
+### ロググループのログクラス（Infrequent Access）
+
+取り込み料金が安いログクラス。使える機能は減る。
+- メトリクスフィルターやサブスクリプションフィルターは使えない
+- クラスは作成後に変えられない。保管を安くするなら S3 の安いクラスへ
+
+### Embedded Metric Format（EMF）
+
+決まった形の JSON をログに出すと、CloudWatch が自動でメトリクスを作る形式。
+- ログの出し方を変えるコード修正が要る
+- コードを変えずに件数を数えるならメトリクスフィルター
+
+### CloudWatch ダッシュボードのウィジェット
+
+メトリクスのグラフだけでなく、Logs Insights の結果も同じ画面に並べられる。
+- stats ... by の結果は円グラフや棒グラフにして追加できる
+- ログの本文を一覧で見せるなら、ログテーブルのウィジェット
+
+### RDS のイベントを EventBridge で拾う
+
+RDS が内部で行う出来事（ストレージの自動拡張、フェイルオーバーなど）はイベントとして届く。
+- 利用者の API 呼び出しではないので、CloudTrail には残らない
+- Lambda で PutMetricData すれば、回数をグラフにできる
+
+### KMS のキーローテーション（自動と手動）
+
+自動ローテーションはキー ID を変えずに中身だけ新しくする。手動は新しいキーを作ってエイリアスを付け替える。
+- Config の cmk-backing-key-rotation-enabled は、自動が有効かを見るだけ
+- 手動の経過日数を見たいなら、CreationDate を調べるカスタムルール
+
+### Parameter Store のパラメータポリシー
+
+アドバンストパラメータに付ける、期限や通知の設定。
+- Expiration は期限が来るとパラメータを削除する（ローテーションではない）
+
+### ASG のライフサイクルフック（起動と終了）
+
+起動した直後や終了する直前でインスタンスを待たせて、処理をはさむ仕組み。
+- 起動フックの間はターゲットグループに登録されない。失敗やタイムアウトで終了させたいなら既定の結果は ABANDON
+- 終了フックは Terminating:Wait で待たせて、ログを退避する（EC2 Instance-terminate Lifecycle Action を拾う）
+- スケールイン保護では、ヘルスチェック失敗の終了は止められない
+
+### 予測スケーリング
+
+過去の負荷の傾向から先の需要を予測して、前もって台数を増やすスケーリング。
+- 周期的な負荷に向く。突発的な急増には向かない
+- 時刻が決まっているなら、スケジュールされたアクションの方が確実
+
+### Config ルールのトリガー（設定変更 / 定期）
+
+ルールをいつ評価するかの違い。
+- 設定変更＝レコーダーが変更を記録したとき。対象のリソースタイプを記録していないと動かない
+- 定期＝1時間〜24時間ごと。変更の直後には気づけない
+
+### ECS タスクのスケールイン保護
+
+処理中のタスクを、サービスの縮小やデプロイで止められないようにする設定（UpdateTaskProtection）。
+- EC2 インスタンス自体の終了は防げない（それはマネージド終了保護）
+
+### CloudWatch RUM
+
+実際の利用者のブラウザから、表示の速さや JavaScript のエラーを集める機能。
+- アクセスが少ないと異常に気づけない。定期的に試すのは Synthetics のカナリア
+
+### データプレーンで切り替える（DR）
+
+障害時は、設定を変える API（コントロールプレーン）に頼らず、すでに動いている仕組みで切り替える。
+- Route 53 のヘルスチェックによるフェイルオーバーや、ARC のルーティングコントロール
+- Lambda でレコードを書き換える方式は、その仕組み自体が障害点になる
+
+### WebSocket とロードバランサー
+
+ALB は HTTP / HTTPS リスナーのまま WebSocket を通せる。
+- 同じ台につなぎ直すなら、Cookie のスティッキーセッション
+- 世界中からの接続を安定させるなら Global Accelerator＋NLB
+
+### Elastic Beanstalk のマネージドプラットフォーム更新
+
+決めた時間帯に、OS やランタイムの更新を自動で当てる機能。
+- インフラの経験が少ないチームでも、LB・ASG・監視・パッチを任せられる
+
+### 環境ごとのブランチとパイプライン
+
+「マージした環境だけに配る」なら、ブランチとパイプラインを環境ごとに分ける。
+- 1本のパイプラインに並べると、どのブランチでも全ステージが順に流れる
+- 本番のパイプラインは、デプロイの前に手動承認を入れる
+
+### コンソールのログイン失敗を検知する
+
+CloudTrail の ConsoleLogin で、errorMessage が Failed authentication のものをメトリクスフィルターで数える。
+- 組織の証跡を1つの CloudWatch Logs に送れば、全アカウント分を1か所で見られる
