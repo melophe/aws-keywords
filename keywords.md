@@ -1,6 +1,6 @@
 # キーワード
 
-488語
+469語
 
 ## CodePipeline
 
@@ -103,7 +103,7 @@ CodeDeploy で ECS の Blue/Green をするなら appspec.yaml と taskdef.json 
 
 ### CDK assertions / Aspects
 
-assertions は synth したテンプレートの単体テスト用モジュール。Aspects は synth 時にツリーを全部たどって検査・変更する仕組み。
+assertions は synth したテンプレートの単体テスト用モジュール。Aspects は synth 時にコンストラクトツリーを全部たどって検査・変更する仕組み。
 - assertions は Template.fromStack、hasResourceProperties などで検証する
 - Aspects でエラー注釈を付けると synth が失敗し、デプロイ前に止められる
 - デプロイ後のコンソール変更は Config ルール＋自動修復で直す
@@ -115,11 +115,11 @@ assertions は synth したテンプレートの単体テスト用モジュー�
 - StartExperiment は非同期なので、完了を待つなら継続トークン付きで返す Lambda にする
 - 停止条件（CloudWatch アラーム）で、影響が大きくなったら自動で止められる
 
-### Synthetics カナリア
+### Synthetics カナリア（監視スクリプト）
 
 CloudWatch Synthetics の外形監視。ログインなど本物の API 呼び出しを定期実行するスクリプト。
 - 応答の中身の異常にも気づける。デプロイ後の検証として Lambda や CodeBuild から実行する
-- CodeDeploy の Canary デプロイとは別物
+- CodeDeploy の Canary デプロイ（トラフィックを段階的に移す）とは別物
 
 ## ECR / CodeArtifact / Image Builder
 
@@ -210,10 +210,10 @@ OIDC ID トークンのクレーム。aud＝トークンの対象（クライア
 
 ## 高可用性・DR
 
-### オリジングループ
+### オリジングループ（オリジンフェイルオーバー）
 
-CloudFront でプライマリとセカンダリの2つのオリジンを持ち、失敗時に切り替える。
-- 指定ステータス（500/502/503/504 など）やタイムアウトで、同じリクエストをセカンダリへ再送
+CloudFront でプライマリとセカンダリの2つのオリジンを持ち、失敗時に同じリクエストをセカンダリへ再送する。
+- 指定ステータス（500/502/503/504 など）やタイムアウトで切り替わる。オリジンは2つまで
 - DNS の切り替えが不要で、リクエスト単位。優先順位で選ぶので、レイテンシーでの振り分けはしない
 
 ### Origin Shield
@@ -261,14 +261,9 @@ Route 53 ARC の、人が明示的に切り替える On / Off スイッチ。ク
 
 ### クロスゾーン負荷分散（既定：ALB有効／NLB無効）
 
-オンだと、各 AZ の LB ノードが他の AZ のターゲットにも配る。
-- ALB は常にオン。ターゲットグループ属性 load_balancing.cross_zone.enabled=false でだけオフにできる
-- NLB と GWLB は既定でオフ
-
-### load_balancing.cross_zone.enabled
-
-クロスゾーン負荷分散のターゲットグループ属性。値は true / false / use_load_balancer_configuration（LB の設定を継承）。
-- ALB でクロスゾーンを止められるのはこの属性だけ
+オンだと、各 AZ の LB ノードが他の AZ のターゲットにも配る。NLB と GWLB は既定でオフ。
+- ALB は常にオンで、ターゲットグループ属性 load_balancing.cross_zone.enabled=false でだけオフにできる
+- 属性の値は true / false / use_load_balancer_configuration（LB の設定を継承）
 - ゾーンシフトと組み合わせるとき、オフにしておくと障害 AZ のターゲットへ送らない
 
 ### ターゲットグループ属性
@@ -346,8 +341,8 @@ Lambda が失敗したメッセージの ID だけを batchItemFailures で返�
 ### ASGヘルスチェックタイプ（EC2 / ELB）
 
 EC2 タイプはステータスチェックだけ、ELB タイプはターゲットグループのヘルスチェック結果も見る。
-- ELB で異常になると、ASG がそのインスタンスを終了して新しい台を起動する
-- アプリが応答しないのに EC2 は正常、というときに ELB タイプが効く
+- ELB で異常になると、ASG がそのインスタンスを終了し、起動テンプレートから新しい台を作る
+- EC2 タイプのままだと、アプリが応答しなくてもステータスチェックが正常なら置き換えない
 
 ### スケーラブルターゲット（Application Auto Scaling）
 
@@ -417,12 +412,12 @@ KCL（Kinesis Client Library）は、シャードごとのリースを DynamoDB 
 - ワーカーを増やすとリースが再分配され、読み取りが並列になる
 - IteratorAge が伸びていて書き込みに余裕があるなら、ワーカーを増やす
 
-### 拡張ファンアウト
+### 拡張ファンアウト（RegisterStreamConsumer）
 
-登録したコンシューマーごとに、1シャードあたり専用の 2MB/秒 を割り当てる。
-- HTTP/2 のプッシュ配信で、標準の GetRecords（共有 2MB/秒、ポーリング）より低遅延
-- 登録は RegisterStreamConsumer
-- 読み取り帯域を増やすもので、再試行やエラーの切り分けとは関係ない
+登録したコンシューマーごとに、1シャードあたり専用の 2MB/秒 を HTTP/2 のプッシュで配る。
+- 同じストリームを読む Lambda やアプリが増えて IteratorAge が伸びたときに使う
+- Lambda ではイベントソースマッピングの EventSourceArn にコンシューマーの ARN を指定する
+- 読み取り帯域を増やすもので、ParallelizationFactor では帯域は増えない
 
 ### IteratorAge（Kinesis読み出しの遅れ）
 
@@ -481,12 +476,6 @@ AppFlow は SaaS（Salesforce、ServiceNow など）と AWS（S3、Redshift な�
 - スケジュール、イベント、オンデマンドで実行できる
 - 対応していない独自の REST API なら、EventBridge スケジュール＋Lambda で取得する
 
-### Glueクローラー / Athena / QuickSight（SPICE）
-
-Athena のテーブル定義は常に Glue データカタログに入る。クローラーは任意。
-- スキーマが変わるなら定期実行のクローラーで自動追従。形式が決まったログ（S3 アクセスログ、ALB ログ）は CREATE TABLE で手で作ってよい
-- QuickSight の SPICE は取り込んだデータをメモリに持ち、高速に集計するエンジン
-
 ## 監視・ログ
 
 ### S3サーバーアクセスログ（認証失敗も記録）
@@ -515,7 +504,8 @@ X-Ray のデータの単位。トレース＝リクエスト全体、セグメ�
 ### X-Rayデーモン（UDP 2000）
 
 SDK から UDP の2000番でセグメントを受け取り、まとめて X-Ray へ送るプロセス。
-- EC2、ECS（サイドカー）、Elastic Beanstalk などで動かす。Lambda では自動で動く
+- EC2、ECS（サイドカー）、Elastic Beanstalk などで動かし、アプリは SDK（または ADOT）で計装する
+- Lambda ではアクティブトレースを有効にするだけで、デーモンは自動で動く
 - デーモンには X-Ray への書き込み権限（インスタンスロールやタスクロール）が必要
 
 ### ADOT（AWS Distro for OpenTelemetry）
@@ -582,11 +572,12 @@ EventBridge はイベント JSON を丸ごと（または整形して）ター�
 - detail.userIdentity.arn（誰が）や responseElements（作られたリソース）を Lambda で読める
 - CloudTrail の管理イベントの API 呼び出しは、EventBridge にイベントとして届く
 
-### Fleet Manager
+### Fleet Manager（マネージドノードをGUIで操作）
 
 Systems Manager のコンソールで、マネージドノードを GUI で見たり操作したりする画面。
-- ファイルシステム、ログ、パフォーマンス、プロセスなどを見られる
+- OS の情報、ファイルシステム、ログ、パフォーマンス、プロセスなどを見られる
 - DHMC（デフォルトのホスト管理設定）の設定場所でもある
+- シークレットの保管やローテーションは Secrets Manager の役割
 
 ### DHMC（デフォルトのホスト管理設定）
 
@@ -597,8 +588,9 @@ Systems Manager のコンソールで、マネージドノードを GUI で見�
 ### アカウントレベルのサブスクリプションフィルター（PutAccountPolicy / SUBSCRIPTION_FILTER_POLICY）
 
 ロググループごとではなく、アカウント（そのリージョン）に置くサブスクリプションフィルター。
-- PutAccountPolicy で policyType を SUBSCRIPTION_FILTER_POLICY にする
-- 今あるロググループも、これから作られるロググループも対象。送信先は Kinesis Data Streams、Firehose、Lambda
+- PutAccountPolicy で policyType を SUBSCRIPTION_FILTER_POLICY にする。送信先は Kinesis Data Streams、Firehose、Lambda
+- 今あるロググループも、これから作られるロググループも対象
+- 組織全体への一括適用はできないので、StackSets や各アカウントで設定する
 
 ### PutSubscriptionFilter
 
@@ -612,12 +604,6 @@ Systems Manager のコンソールで、マネージドノードを GUI で見�
 - 監査アカウントに Firehose → S3 を置き、それを指す送信先を作る
 - アクセスポリシーに組織 ID を書けば、複数アカウントをまとめて許可できる
 - S3 はサブスクリプションフィルターの送信先に直接指定できない
-
-### アカウントレベルのサブスクリプションフィルターは組織一括適用できない
-
-アカウントレベルのフィルターは、そのアカウント・リージョン内の既存と新規のロググループにだけ効く。
-- 管理アカウントから組織全体へ一括で適用する仕組みはない
-- 組織全体でそろえるなら、StackSets や各アカウントでの設定が必要
 
 ### メトリクスフィルター（ディメンション／遡れない）
 
@@ -649,23 +635,11 @@ CloudWatch メトリクスを、Firehose 経由で S3 や外部の監視サー�
 - フィルターなしなら、そのアカウント・リージョンの全メトリクスが対象で、新しい名前空間も自動で流れる
 - GetMetricData の定期取得はプル型で、メトリクスが増えるたびに保守が要る
 
-### mem_used_percent / disk_used_percent
-
-メモリやディスク使用率は OS の中の情報なので、標準メトリクスにはない。
-- CloudWatch エージェントを入れて集める（エージェントの設定は Parameter Store に置く）
-- 標準で取れるのは CPU、ネットワーク、ディスク I/O、ステータスチェックなど
-
 ### 詳細モニタリング
 
 EC2 の基本メトリクスの間隔を、5分から1分にするだけの設定。
 - メモリやディスク使用率のメトリクスは増えない
 - 1分間隔のアラームで、より早く反応できる
-
-### ASGヘルスチェックタイプ ELB
-
-ロードバランサーのヘルスチェックで異常になったインスタンスを、ASG が置き換えるようにする設定。
-- EC2 タイプのままだと、アプリが応答しなくてもステータスチェックが正常なら置き換えない
-- 置き換え後の新しい台は起動テンプレートから作られる
 
 ### Fluent Bit / FireLens
 
@@ -722,11 +696,11 @@ ECR へのイメージの push が成功したときに、EventBridge に届く�
 - detail に action-type（PUSH）、result（SUCCESS）、repository-name、image-tag などが入る
 - EventBridge ルールで拾って CodePipeline を起動すると、パイプライン同士を疎結合でつなげる
 
-### CloudWatchエージェントが要るメトリクス（メモリ・ディスク使用率・スワップ・procstat）
+### CloudWatchエージェントが要るメトリクス（mem_used_percent / disk_used_percent）
 
-OS の中の情報は CloudWatch エージェントが必要。メモリ、ディスク使用率、スワップ、procstat（プロセス単位）。
-- ログファイルの収集や、StatsD / collectd の受信もエージェント
-- 標準メトリクスは CPU、ネットワーク、ディスク I/O、ステータスチェック
+メモリ、ディスク使用率、スワップ、procstat（プロセス単位）は OS の中の情報なので、CloudWatch エージェントが要る。
+- エージェントの設定は Parameter Store に置ける。ログの収集や StatsD / collectd の受信もエージェント
+- 標準で取れるのは CPU、ネットワーク、ディスク I/O、ステータスチェックなど
 
 ## 分析（Athena / Glue）
 
@@ -739,7 +713,7 @@ OS の中の情報は CloudWatch エージェントが必要。メモリ、デ�
 
 S3 などのデータを読み、スキーマを推測してデータカタログのテーブルを作る・更新する。
 - 定期実行すれば、スキーマの変化に自動で追従できる
-- 任意で、形式が決まっているなら CREATE TABLE でもよい
+- 任意で、形式が決まったログ（S3 アクセスログ、ALB ログ）は CREATE TABLE で手で作ってもよい
 
 ### Athenaワークグループ
 
@@ -751,12 +725,6 @@ Athena のクエリの実行を分けて管理する単位。
 
 QuickSight は BI の可視化サービス。SPICE は取り込んだデータをメモリに持ち、高速に集計するエンジン。
 - Athena で S3 のログをテーブル化し、QuickSight でダッシュボードにする組み合わせが定番
-
-### X-Ray（デーモンのサイドカー / SDK）
-
-リクエストの流れと遅延を可視化する分散トレースのサービス。
-- ECS では X-Ray デーモンをサイドカーで動かし、アプリは SDK（または ADOT）で計装する
-- Lambda ではアクティブトレースを有効にするだけ
 
 ### procstat（プロセス単位のメトリクス）
 
@@ -782,6 +750,7 @@ QuickSight は BI の可視化サービス。SPICE は取り込んだデータ�
 
 Config が CloudFormation スタックのドリフト検出を定期実行し、ドリフトがあれば NON_COMPLIANT にするマネージドルール。
 - 通知は Config にないので、EventBridge で拾って SNS へ送る
+- 組織全体なら、Config の組織ルールや組織コンフォーマンスパックで配る
 
 ### NON_COMPLIANT
 
@@ -795,11 +764,6 @@ Config ルールの評価で、リソースがルールに違反している状�
 - Config＝準拠 / 非準拠の判定、EventBridge＝コンプライアンス変化の検知と振り分け、SNS＝メールなどで通知
 
 ## Configルール（よく出る）
-
-### cloudformation-stack-drift-detection-check（CFnドリフト）
-
-CloudFormation スタックがドリフトしているかを定期的に検査し、あれば NON_COMPLIANT にする Config マネージドルール。
-- 組織全体なら Config の組織ルールや組織コンフォーマンスパックで配る
 
 ### Configアグリゲーター（組織横断で結果を集約）
 
@@ -862,11 +826,6 @@ S3 バケットでサーバーアクセスログが有効かを検査する Conf
 アプリの設定や機能フラグを環境ごとに管理し、段階的に配る Systems Manager の機能。
 - JSON スキーマや Lambda のバリデーターで、誤った設定を配る前に止められる
 - デプロイ戦略で、何%ずつ・何分かけて配るかを決める
-
-### Fleet Manager（マネージドノードをGUIで操作）
-
-マネージドノードの OS 情報、プロセス、ファイルなどを GUI で見たり操作したりする SSM コンソールの画面。
-- シークレットの保管やローテーションは Secrets Manager の役割
 
 ### SSMマネージドノードの前提（SSMエージェント＋IAMロール＋エンドポイント）
 
@@ -1028,11 +987,6 @@ TimeBasedLinear は、一定間隔で同じ割合ずつトラフィックを新�
 
 ## ECS デプロイと監視
 
-### CloudWatch Synthetics Canary（監視スクリプト。CodeDeployのCanaryとは別）
-
-ログインのような本物の API 呼び出しを定期実行する監視スクリプト。応答の中身の異常にも気づける。
-- CodeDeploy の Canary デプロイ（トラフィックを段階的に移す）とは別物
-
 ### デプロイコントローラー（ECS＝ローリング / CODE_DEPLOY＝blue/green）
 
 ECS サービスの入れ替え方式。ECS（既定）＝ローリング更新、CODE_DEPLOY＝CodeDeploy の blue/green、EXTERNAL＝外部の仕組み。
@@ -1080,8 +1034,9 @@ Firehose で、レコードの中の値（JQ のインライン解析や Lambda�
 
 ### IaCジェネレーター（既存リソース→テンプレート / CDK）
 
-CloudFormation で管理していない既存リソースをスキャンして、テンプレートや CDK アプリを作る機能。
-- スキャンは読み取りのみ。テンプレートからスタックを作るにはリソースのインポートが必要
+CloudFormation で管理していない既存リソースを、読み取りのみでスキャンして、テンプレートや CDK アプリを作る機能。
+- 生成したテンプレートからスタックを作り、リソースをインポートして管理下に入れる
+- cdk migrate --from-scan は、このスキャン結果から CDK アプリを作る
 - cdk import は既存リソースを CDK のスタックに結び付けるだけで、コードは生成しない
 
 ### cdk import / cdk synth
@@ -1089,7 +1044,7 @@ CloudFormation で管理していない既存リソースをスキャンして�
 cdk import は既存リソースを CDK のスタックの管理下に入れる（コードは自分で書く）。cdk synth はコードからテンプレートを生成する。
 - 既存リソースからコードを作るのは cdk migrate
 
-### Git同期（CodeConnections・リポジトリリンク）
+### CloudFormation Git sync（Git同期）
 
 Git リポジトリのテンプレートを、スタックに自動で反映する CloudFormation の機能。
 - CodeConnections の接続、リポジトリリンク、デプロイファイル（stack-name や parameters など）を設定する
@@ -1247,26 +1202,16 @@ Control Tower に後から追加するカスタマイズの仕組み。
 - ライフサイクルイベントや、CodeCommit / S3 の変更を合図にパイプラインが動く
 - manifest に書いたテンプレートを StackSets で配り、SCP も配れる
 
-### CDK Aspects
-
-synth 時にコンストラクトツリーを全部たどって、検査や変更をする仕組み。
-- エラー注釈を付けると synth が失敗し、デプロイ前に違反を止められる
-- デプロイ後のコンソール変更は Config ルール＋自動修復で直す
-
 ### CfCT manifest（deploy_method: stack_set / scp）
 
 manifest.yaml は、何をどの OU・アカウントに当てるかの一覧。1つでテンプレートと SCP を両方管理できる。
 - deploy_method: stack_set → テンプレートを StackSets で配る
 - deploy_method: scp → SCP を Organizations の API で直接アタッチする
 
-### 選択可能な検出コントロール
-
-Control Tower のコントロール（必須・強く推奨・選択可能）のうち、OU ごとに必要に応じて有効にする検出系のもの。
-- 中身は Control Tower が管理する Config ルール
-
 ### 検出コントロール（Config）
 
-リソースがルールに合っているかを検出する（止めはしない）コントロール。OU に有効化するだけで、中身は Config ルール。
+リソースがルールに合っているかを検出する（止めはしない）コントロール。OU に有効化するだけで、中身は Control Tower が管理する Config ルール。
+- コントロールには必須・強く推奨・選択可能があり、選択可能は OU ごとに必要な分だけ有効にする
 - 非準拠のイベントを EventBridge で拾い、SNS で自動通知する
 - 予防コントロール＝SCP、プロアクティブコントロール＝CloudFormation Hooks
 
@@ -1397,14 +1342,6 @@ cfn-init はメタデータの AWS::CloudFormation::Init の設定を適用す�
 EC2 などのメタデータに書く設定のセクション。適用するのは cfn-init（ユーザーデータから呼ぶ）。
 - configsets で順番を決め、packages、users、files、commands、services などを書ける
 
-## Route 53（ルーティング）
-
-### 重み0のレコード
-
-加重ルーティングで重み 0 のレコードは、ふだん DNS の応答に返さない。
-- 重みが 0 より大きいレコードが全部異常のときだけ候補になる（それ自身が正常なら）。加重でアクティブ / パッシブを作れる
-- マルチバリュー回答ルーティングは、正常なレコードを全部返すので別物
-
 ## Aurora グローバルデータベース
 
 ### rds.global_db_rpo
@@ -1422,26 +1359,6 @@ AMI の実体を所有アカウントに置いたまま、起動してよいア�
 - 暗号化 AMI は CMK のキーポリシーでも共有先を許可する（aws/ebs は共有できない）
 - 別リージョンで使いたいなら CopyImage
 
-### IaCジェネレーター（既存リソースのスキャン）
-
-CloudFormation で管理していない既存リソースを、読み取りのみでスキャンしてテンプレートを作る機能。
-- 生成したテンプレートからスタックを作り、リソースをインポートして管理下に入れる
-- cdk migrate --from-scan は、このスキャン結果から CDK アプリを作る
-
-### CloudFormation Git sync
-
-Git リポジトリとスタックを同期し、マージすると自動で反映する CloudFormation の機能。
-- CodeConnections の接続、リポジトリリンク、デプロイファイルが必要。CodePipeline は要らない
-- 前の状態に戻すには Git で revert する
-
-## CloudFront
-
-### オリジングループ（オリジンフェイルオーバー）
-
-CloudFront で、プライマリが指定ステータス（500/502/503/504 など）やタイムアウトを返すと、同じリクエストをセカンダリへ再送する。
-- オリジンは2つまで。DNS の切り替えが不要で、リクエスト単位で切り替わる
-- 優先順位で切り替えるので、レイテンシーによる振り分けはしない
-
 ## EC2
 
 ### EBS-backed
@@ -1457,13 +1374,6 @@ CloudFront で、プライマリが指定ステータス（500/502/503/504 な�
 Lambda のイベントソースマッピング（Kinesis / DynamoDB Streams）で、失敗したバッチを半分に分けて再試行し、原因のレコードを絞り込む。
 - 見つけた不正レコードは、失敗時の送信先（SQS / SNS）へ送れる
 - SQS のイベントソースでは使えない
-
-### RegisterStreamConsumer（拡張ファンアウト）
-
-Kinesis Data Streams に拡張ファンアウトのコンシューマーを登録する API。1シャードあたり専用 2MB/秒 のプッシュ配信を受ける。
-- **こういうときに使う**: 同じストリームを読む Lambda やアプリが増えて IteratorAge が伸びたとき。
-- Lambda ではイベントソースマッピングの EventSourceArn にコンシューマーの ARN を指定する
-- ParallelizationFactor は読み取りの帯域を増やさない
 
 ## セキュリティ
 
@@ -1489,18 +1399,19 @@ SSE-KMS で、バケット単位のデータキーを S3 側で一定時間使�
 
 ### kms:ViaService（指定サービス経由だけキー使用を許可）
 
-KMS へのリクエストが、どの AWS サービスを経由したかで絞る条件キー。値は AWS が付けるので偽れない。
+KMS へのリクエストを「どの AWS サービスが代わりに送ったか」で絞る条件キー。値は AWS が付けるので偽れない。
 - 例：s3.ap-northeast-1.amazonaws.com、EBS は ec2.region.amazonaws.com
-- 指定サービス経由だけ許可すれば、KMS API の直接呼び出しを拒否できる
+- 指定サービス経由だけ許可すれば、CLI で KMS を直接呼んで復号することを止められる
 - kms:CallerAccount（呼び出し元アカウント）や aws:CalledVia（連鎖呼び出し）と区別
 
 ## ACM
 
-### ACM 期限近接イベント（ACM Certificate Approaching Expiration）
+### ACM の EventBridge イベント（期限接近）
 
-期限の近い証明書について、ACM が EventBridge へ毎日送るイベント。インポートした証明書でも出る。
-- 既定は45日前から。日数は PutAccountConfiguration の DaysBeforeExpiry で変えられる
-- Config の acm-certificate-expiration-check や、Health の AWS_ACM_RENEWAL_STATE_CHANGE（マネージド更新のみ）と区別
+ACM は証明書の状態を EventBridge に出す（source: aws.acm）。期限接近は、インポートした証明書でも毎日出る。
+- ACM Certificate Approaching Expiration は既定45日前から。日数は PutAccountConfiguration の DaysBeforeExpiry（アカウント単位）で変える
+- ルール1本 → SNS で、あとから増えた証明書も対象になる。ほかに Expired、Available がある
+- DaysToExpiry メトリクスのアラームは証明書ごとに要る。Health の AWS_ACM_RENEWAL_STATE_CHANGE はマネージド更新だけ
 
 ## Systems Manager
 
@@ -1532,24 +1443,6 @@ Bool はキーがないと一致しない（Deny 文なら素通り）。BoolIfE
 書いたアクション以外のすべてが対象になる要素。
 - Deny と組み合わせると「これ以外は拒否」になる
 - Allow と組み合わせると、書いていないアクションをすべて許可してしまうので注意
-
-### ACMのEventBridgeイベント（Approaching Expiration＝インポート証明書でも既定45日前から毎日／Expired／Available）
-
-ACM が証明書の状態に応じて EventBridge に出すイベント（source: aws.acm）。
-- Approaching Expiration＝期限が近い（インポート証明書でも既定45日前から毎日）、Expired＝期限切れ、Available＝発行・更新が完了
-- EventBridge ルール1本 → SNS で、あとから増えた証明書も自動で対象になる
-
-### kms:ViaService（どのAWSサービス経由のリクエストかで絞る、CLI直叩きを止める）
-
-KMS へのリクエストを「どの AWS サービスが代わりに送ったか」で絞る条件キー。値は偽れない。
-- 例：S3 経由だけ許可すれば、CLI で KMS を直接呼んで復号することを止められる
-- kms:CallerAccount や aws:CalledVia と区別
-
-### ACM PutAccountConfiguration（DaysBeforeExpiryで期限接近イベントを何日前から出すか、アカウント単位、既定45日）
-
-ACM の期限接近イベントを期限の何日前から出すか（DaysBeforeExpiry）を、アカウント単位で決める API。
-- 証明書ごとではなく、まとめて通知のタイミングを変えたいときに使う
-- DaysToExpiry は証明書ごとの CloudWatch メトリクスで、アラームを個別に作る必要がある
 
 ### GuardDuty Malware Protection for S3 保護プラン（バケット単位、サービスロール、結果タグGuardDutyMalwareScanStatus）
 
@@ -2444,7 +2337,7 @@ CloudFormation が対応していない処理を、スタックの作成・更�
 ### 加重ルーティング / TTL
 
 同じ名前・種類のレコードに重みを付けて、割合で振り分ける Route 53 のルーティング。
-- 重み 0 はふだん返さないが、0 より大きいレコードが全部異常なときだけ候補になる
+- 重み 0 はふだん返さないが、0 より大きいレコードが全部異常なときだけ候補になる（アクティブ / パッシブを作れる）
 - 重みを 0 にしても、キャッシュは変更前の TTL が切れるまで残る。古い環境はそれを待ってから止める
 - TTL を短くするなら、切り替えより前（古い TTL の分以上）に下げておく
 
