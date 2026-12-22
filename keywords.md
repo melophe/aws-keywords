@@ -1,6 +1,6 @@
 # キーワード
 
-328語
+382語
 
 ## CodePipeline
 
@@ -2088,3 +2088,301 @@ IAM の権限があっても、docker はログインしないと push できな
 - 95:5 のように割合で分けられる。重みを変えるとすぐ効き、0 にすれば戻せる
 - ドメイン、証明書、ALB はそのまま。パスベースのルールは URL で分けるだけで、割合では分けられない
 - Route 53 の加重はレコードが増え、TTL の分だけ反映が遅れる
+
+### ALB のパスベースのルール
+
+URL のパスで行き先を分けるもので、割合では分けられない。
+
+```
+/api/*  → 新バージョン     ← そのパスへのアクセスは全部（100%）新しいほうへ
+それ以外 → 旧バージョン
+```
+
+### CodePipeline の変数の名前空間（前のステージの出力を渡す）
+
+アクションに名前空間を付けると、その出力を後ろのアクションで #{名前空間.変数名} として使える。
+- CloudFormation の Outputs は、この変数で受けて ParameterOverrides に渡す
+
+### CodePipeline のステージ失敗を通知する（EventBridge）
+
+パイプライン・ステージ・アクションの状態変化は、EventBridge のイベントになる。
+- Stage Execution State Change の FAILED を拾う
+- 相手の形式が決まっているなら、Lambda や入力トランスフォーマーで整えて送る
+
+### Parameter Store の別アカウント共有
+
+アドバンストパラメータは、RAM で別のアカウントに共有できる。
+- SecureString はカスタマー管理キーで暗号化し、キーの使用も許可する
+- 参照する側にも IAM の権限が要る
+
+### 本番に近いデータで統合テストする（一時 RDS）
+
+本番のスナップショットから一時的な RDS を復元し、テストが終わったら消す。
+- 本番の DB には負荷も変更もかからない
+
+### 別の台へ一括で切り替える（新しい ASG＋リスナールール）
+
+新しい ASG とターゲットグループを用意し、ALB のリスナールールの転送先を切り替える。
+- 戻すときは、転送先を元のターゲットグループにするだけ
+
+### 負荷テスト中だけ Aurora のレプリカを増やす
+
+buildspec の pre_build でレプリカの最小数を上げ、post_build で元に戻す。
+- テストをしない間は、増やした分の料金がかからない
+
+### RDS のマルチ AZ 配置
+
+別の AZ に同期レプリカを持ち、障害時は自動でフェイルオーバーする。
+- データを失わず、接続先（エンドポイント）も変わらない
+- 読み取り分散が目的のリードレプリカ（非同期）とは別
+
+### レイテンシールーティング＋ヘルスチェック
+
+Route 53 が、応答の速いリージョンへ案内する。異常なリージョンは外す。
+- DB を両方のリージョンで書くなら、DynamoDB グローバルテーブルなどと組み合わせる
+
+### フェイルオーバールーティング
+
+ふだんはプライマリへ、ヘルスチェックに落ちたらセカンダリへ案内する。
+- 加重 100 対 0 を手で切り替える運用を、自動にできる
+
+### エイリアスレコードの Evaluate Target Health
+
+エイリアス先の ALB などの状態を、そのままヘルス判定に使う設定。
+- Yes にすると、ALB のターゲットが全滅したときに別のレコードへ切り替わる
+- 別のヘルスチェックを作らなくてよい
+
+### AWS Backup のクロスアカウントコピー
+
+別のアカウントのボールトへ、バックアップをコピーする。
+- コピー先ボールトのアクセスポリシーと、KMS キーポリシーの両方で許可する
+- AWS マネージドキーで暗号化したままでは渡せないものがあるので、カスタマー管理キーを使う
+
+### EC2 の自動復旧（recover アクション）
+
+StatusCheckFailed_System のアラームに recover を付け、ハードウェア障害から戻す。
+- インスタンス ID、プライベート IP、Elastic IP、EBS はそのまま。メモリの中身は消える
+- 同じアラームで SNS にも通知できる
+
+### 異常検出アラーム
+
+過去の傾向から「ふつうの幅」を作り、外れたらアラームにする。
+- 時間帯で値が大きく変わり、固定のしきい値が決められないときに使う
+
+### DevOps Guru
+
+機械学習で運用の異常を見つけ、原因の候補と対処を示すサービス。
+- 対象は CloudFormation のスタックかタグで決め、SNS に通知できる
+
+### GuardDuty（脅威の継続検出）
+
+CloudTrail、VPC フローログ、DNS ログを見て、不審な動きを検出する。
+- 自分でログを有効にしなくても使える
+- 検出結果は EventBridge から SNS や Lambda へ送る
+
+### Detective（検出結果の調査）
+
+GuardDuty の検出結果などから、何が起きたかを時系列とグラフで追うサービス。
+- 検出するのは GuardDuty、影響範囲を調べるのは Detective
+
+### Security Hub の組織展開
+
+委任管理者を決め、全アカウントの検出結果を1か所に集める。
+- 新しいアカウントは自動有効化し、複数リージョンはクロスリージョン集約でまとめる
+
+### Network Firewall
+
+VPC の出入りを検査して止めるファイアウォール。HTTP 以外の通信も扱える。
+- 通信を通すには、ルートテーブルをファイアウォールのエンドポイントに向ける
+- インターネットから入る側は、IGW のルートテーブルも使う
+- 悪意のある IP は、EventBridge → Lambda でルールに足せる
+
+### 侵害が疑われる EC2 を止めずに隔離する
+
+ルールのないセキュリティグループに差し替えて、通信を止める。
+- 台は動いたままなので、調査できる
+- すでに追跡されている接続は残ることがある
+
+### 作成した人をタグに付ける・作られたら止める
+
+CloudTrail のイベントを EventBridge で拾い、Lambda で対処する。
+- RunInstances の userIdentity を使い、起動した人の名前をタグに付ける
+- CreateUser を拾い、アクセスキーを無効にして通知する
+
+### 漏れたアクセスキーを自動で無効にする
+
+AWS Health の AWS_RISK_CREDENTIALS_EXPOSED を EventBridge で拾う。
+- Lambda でキーを Inactive にして通知する
+
+### Config の自動修復
+
+非準拠になったら、SSM Automation のランブックで直す仕組み。
+- 修復用のロールと再試行の回数を設定できる
+- 例：全開放の SSH を閉じる、公開された S3 をブロックする
+
+### Lambda のリソースポリシー（add-permission）
+
+S3 や Config などが関数を呼ぶには、関数の側で呼び出しを許可する。
+- CLI で設定すると自動で付かないので、ないと一度も呼ばれない
+- SourceArn と SourceAccount で、呼べる元を絞る
+
+### CloudFormation のサービスロールと PassRole
+
+スタックの更新は、CloudFormation に渡したロールの権限で行う。
+- 開発者には EC2 や RDS の権限を持たせず、スタックの操作だけにする
+- iam:PassRole は iam:PassedToService で CloudFormation に絞る
+
+### API Gateway のリソースポリシー（aws:SourceVpce）
+
+特定の VPC エンドポイントから来た呼び出しだけを通す。
+- 条件のキーは aws:SourceVpce
+
+### API Gateway の IAM 認可と組織の条件
+
+PrincipalOrgPaths などの条件を効かせるには、呼び出し元が誰か分かる必要がある。
+- メソッドの認可を AWS_IAM にし、呼び出し側は SigV4 で署名する
+
+### API Gateway の AWS サービス統合（S3）
+
+Lambda を挟まず、API Gateway から S3 の PutObject などを直接呼ぶ。
+- サーバーも関数も管理しないで、アップロードの API を作れる
+
+### AD Connector と Identity Center
+
+AD Connector は、オンプレの AD をそのまま認証に使うための中継。
+- AD のデータを AWS にコピーしない
+- Identity Center の日常の管理は、委任管理者のメンバーアカウントに任せられる
+
+### EC2 の ABAC（起動時のタグ）
+
+同じタグを持つ人とリソースだけ操作を許可する。
+- 起動するときは aws:RequestTag、操作するときは aws:ResourceTag で絞る
+- タグ付けは ec2:CreateAction で起動時だけに限る
+
+### RDS の接続で TLS を強制する
+
+DB のパラメータグループで、暗号化していない接続を断る。
+- PostgreSQL と SQL Server は rds.force_ssl=1、MySQL は require_secure_transport
+
+### CloudWatch Logs のデータ保護ポリシー
+
+ログの中の機密データを、見るときに伏せる設定。
+- 独自の形式は、カスタムデータ識別子で指定する
+- 伏せた値を見るには logs:Unmask が要る。保存と検索はそのまま
+
+### 取り込み量が増えたロググループを探す（IncomingBytes）
+
+AWS/Logs の IncomingBytes を、ロググループごとに見る。
+- SORT などの数式で、多い順に並べられる
+- Logs Insights と違い、クエリの料金がかからない
+
+### VPC フローログで接続を数える
+
+フローログを CloudWatch Logs に送り、メトリクスフィルターで数える。
+- サーバーにエージェントを入れずに、RDP（3389）などの接続を通知できる
+
+### CloudWatch クロスアカウントオブザーバビリティ
+
+監視用アカウントから、ほかのアカウントのログやメトリクスを直接見る仕組み。
+- データはコピーしないので、過去の分もそのまま検索できる
+
+### EKS のコントロールプレーンのログ
+
+API や監査のログは、クラスターの設定で有効にすると CloudWatch Logs に出る。
+- 既定では無効
+- コンテナのログとメトリクスは、Container Insights などで別に集める
+
+### Amazon Managed Prometheus のアラート通知
+
+ルールグループで条件を決め、Alertmanager の sns_configs で SNS に送る。
+- SNS のトピックポリシーで aps.amazonaws.com を許可する
+
+### HPA と Cluster Autoscaler
+
+HPA は Pod の数、Cluster Autoscaler はノードの数を増減する。
+- HPA の CPU 指標には Metrics Server が要る
+
+### EKS で kubectl が Unauthorized（aws-auth / アクセスエントリ）
+
+IAM で認証できても、クラスター側の権限に対応付けないと操作できない。
+- aws-auth ConfigMap かアクセスエントリで、IAM ロールを Kubernetes の権限に結び付ける
+
+### ECS のマネージド終了保護
+
+キャパシティープロバイダーが、タスクが動いている台をスケールインで消さないようにする。
+- マネージドスケーリングと、ASG のスケールイン保護を有効にする
+
+### ECS タスクの停止理由を残す
+
+Task State Change の STOPPED を EventBridge で拾い、CloudWatch Logs に残す。
+- 止まったタスクの情報は短い時間で消えるので、残して Logs Insights で調べる
+
+### ローテーション後に ECS へ反映する
+
+タスク定義の secrets は、タスクの起動時にだけ値を読む。
+- ローテーション成功のイベントを拾い、forceNewDeployment で入れ替える
+
+### 別アカウントの EFS を Lambda から使う
+
+通り道と権限の両方を用意する。
+- VPC ピアリングなどで結び、NFS（2049）を許可する
+- ファイルシステムポリシーと、実行ロールの両方で許可する
+
+### SNS → SQS のファンアウト
+
+1つの出来事を、複数の SQS に配って別々に処理する。
+- 並列の数や再試行、DLQ を処理ごとに決められる
+- SQS にたまるので、処理側が止まっても失われない
+
+### SQS FIFO の MessageGroupId
+
+順番は、同じグループの中だけで守られる。
+- Lambda の並列の数は、グループの数まで
+- 全部同じ ID だと、1つずつしか処理されない
+
+### EventBridge で別アカウントのイベントを集める
+
+中央のイベントバスのポリシーで、events:PutEvents を許可する。
+- aws:PrincipalOrgID で、組織のアカウントだけにできる
+
+### スタックの更新が成功したら Lambda を動かす
+
+CloudFormation Stack Status Change を EventBridge で拾う。
+- 条件は UPDATE_COMPLETE
+
+### State Manager でドメイン参加や事前準備を続ける
+
+関連付けをタグで指定すると、あとから増えた台にも自動で実行される。
+- AWS-JoinDirectoryServiceDomain でドメインに参加させる
+- 大きなコンテナイメージの事前取得にも使える
+
+### SSM の aws:downloadContent
+
+GitHub や S3 からファイルを取ってきて実行する、SSM ドキュメントの部品。
+- GitHub のトークンは ssm-secure のパラメータで渡す
+
+### AWS-ApplyChefRecipes
+
+Chef サーバーなしで、cookbook を SSM から適用するドキュメント。
+- State Manager と組み合わせて定期的に実行する
+
+### Automation をアラームで止める（AlarmConfiguration）
+
+SSM の Automation や Run Command は、アラームが鳴ったら実行を止められる。
+- 例：ディスクの空きが少なくなったら中断する
+
+### Patch Manager の Scan と Install
+
+Scan は不足を調べるだけ、Install はパッチを当てる。
+- 承認するパッチはパッチベースラインで決める
+- 不足の台は、Config ルールと自動修復で直せる
+
+### AFT の機能フラグ
+
+Account Factory for Terraform は、フラグで初期設定を足せる。
+- aft_feature_enterprise_support を true にすると、新しいアカウントに Enterprise Support が付く
+
+### 既存アカウントを Control Tower に登録する
+
+対象のアカウントに AWSControlTowerExecution ロールを用意して登録する。
+- プログラムからは、Account Factory の ProvisionProduct を呼ぶ
