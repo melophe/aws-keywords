@@ -1624,13 +1624,6 @@ AMI の実体を所有アカウントに置いたまま、起動してよいア�
 - 暗号化 AMI は CMK のキーポリシーでも共有先を許可する（aws/ebs は共有できない）
 - 別リージョンで使いたいなら CopyImage
 
-### Image Builder ディストリビューション設定
-
-Image Builder で作った AMI やコンテナイメージを、どのリージョン・アカウントへ配るかを決める設定。
-- 他リージョンへのコピー、他アカウント・OU・組織への起動許可の共有、起動テンプレートの更新、SSM パラメータへの AMI ID の書き込みができる
-- 起動テンプレートの Latest を参照する Auto Scaling グループなら、ビルド後に設定を直さなくても新しい AMI で起動する。Parameter Store に書く場合も、Auto Scaling グループが参照するのは起動テンプレート（SSM パラメータ型）。
-- 暗号化 AMI を配るときは kmsKeyId で配布先のキーを指定できる
-
 ### cdk migrate（--from-scan／--from-stack／--from-path）
 
 既存のリソースやテンプレートから、CDK アプリ（L1 コンストラクト）を作るコマンド。
@@ -1832,13 +1825,6 @@ IAM の権限だけでは、docker から ECR に認証されない。aws ecr ge
 - buildspec では pre_build でログイン、build でビルドとタグ付け、post_build で push
 - リポジトリポリシーを足しても、docker の認証エラーは直らない
 
-### ネットに出られない VPC から CodeArtifact を使う
-
-インターネットに出られない VPC から CodeArtifact を使うには、エンドポイントと権限が要る。
-- インターフェイスエンドポイントを2つ作り、プライベート DNS を有効にする：codeartifact.api、codeartifact.repositories
-- パッケージの中身は S3 にあるので、S3 のゲートウェイエンドポイントも要る
-- ロールに次の権限を付ける：GetAuthorizationToken、GetRepositoryEndpoint、ReadFromRepository、sts:GetServiceBearerToken
-
 ### EKS から EFS を使う（マウントターゲット・SG・IRSA）
 
 Pod から EFS を使うには、通り道・通信の許可・API の権限の3つが要る。
@@ -1857,12 +1843,6 @@ Pod から EFS を使うには、通り道・通信の許可・API の権限の3
 App Runner・Fargate・Lambda は、サーバーのカーネルを AWS が管理していて、利用者は変えられない。
 - EC2 Auto Scaling ＋ CodeDeploy なら、BeforeInstall フックでミドルウェアの導入とカーネルの設定ができる
 - Fargate はタスク定義の systemControls で、一部のパラメータだけ変えられる
-
-### CodeDeploy のタググループ（中は OR、グループ同士は AND）
-
-デプロイグループの EC2 タグの指定。同じタググループの中のタグは OR、タググループ同士は AND。
-- 「Production かつ Web」にしたいなら、タググループを2つに分けて、1つずつ書く
-- 1つのグループに2つ書くと、どちらかのタグが付いたインスタンス全部が対象になる
 
 ### S3 のオブジェクト所有者「バケット所有者強制」
 
@@ -2087,3 +2067,23 @@ GitHub への push などで CodeBuild のビルドを起動する仕組み（Co
 - フィルターグループで PUSH や PULL_REQUEST_CREATED などのイベントとブランチを絞る。どれか1つのグループに一致すれば起動する
 - GitHub のトークンは Secrets Manager に置き、プロジェクトのソース認証に指定する（buildspec に平文で書かない）
 - 定期実行で変更を調べる方法は、push がトリガーにならない
+
+### Image Builder ディストリビューション設定
+
+作った AMI を、どのリージョン・アカウントへ配るかを決める設定。
+- AMI の共有は起動許可（launchPermission）。アカウント ID のほか、OU や組織の ARN を指定できる
+- AMI は RAM で共有できない（RAM で共有できるのはレシピ・コンポーネント・イメージ）
+- 起動テンプレートの更新と、SSM パラメータへの AMI ID の書き込みもできる
+
+### CodeDeploy のタググループ（中は OR、外は AND）
+
+デプロイグループの EC2 タグの指定。同じグループの中のタグは OR（どちらか）、グループ同士は AND（両方）。
+- 「Production かつ Web」は、グループを2つに分けて1つずつ書く
+- 1つのグループに2つ書くと、Production 全部と Web 全部が対象になる
+
+### ネットに出られない VPC から CodeArtifact を使う
+
+インターネットに出られない VPC からは、通り道と権限の2つが要る。
+- 通り道：codeartifact.api と codeartifact.repositories のインターフェイスエンドポイント（プライベート DNS 有効）と、S3 のゲートウェイエンドポイント
+- 権限：GetAuthorizationToken、GetRepositoryEndpoint、ReadFromRepository と sts:GetServiceBearerToken
+- KMS キーの指定や HTTPS の全開放では、つながらないのは直らない
