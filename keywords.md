@@ -126,12 +126,6 @@ AutoPublishAlias はデプロイごとに Lambda の新バージョンを発行�
 - DeploymentPreference は Type（Canary / Linear / AllAtOnce）、Alarms、Hooks（PreTraffic / PostTraffic）
 - 裏で CodeDeploy のアプリケーションとデプロイグループが自動で作られる
 
-### エイリアスの加重（Lambda）
-
-同じエイリアスが新旧2つのバージョンを指し、90%:10% のように割合で流すこと。
-- 本番は発行したイミュータブルなバージョンを指す。$LATEST は上書きされるので使わない
-- CodeDeploy（SAM の DeploymentPreference）で割合を自動で動かし、アラームで自動ロールバックできる
-
 ### CDK assertions / Aspects
 
 assertions は synth したテンプレートの単体テスト用モジュール。Aspects は synth 時にツリーを全部たどって検査・変更する仕組み。
@@ -1165,14 +1159,6 @@ TimeBasedLinear は、一定間隔で同じ割合ずつトラフィックを新�
 - LinearPercentage（1回に移す割合）と LinearInterval（次へ進むまでの分数）で決める
 - TimeBasedCanary は CanaryPercentage だけ先に移し、CanaryInterval のあと残りを移す
 
-## ALB
-
-### ALBの加重ターゲットグループ
-
-1つのリスナールールの転送先に複数のターゲットグループを置き、それぞれに重みを付ける。
-- 重みの変更はすぐ効き、DNS の TTL を待たない。0 に戻せばすぐロールバック
-- ALB は1台のまま、ドメインも証明書もそのまま。Route 53 の加重は TTL で遅れる
-
 ## ECS デプロイと監視
 
 ### CloudWatch Synthetics Canary（監視スクリプト。CodeDeployのCanaryとは別）
@@ -1819,12 +1805,6 @@ SLO＝目標（例：カレンダー月でリクエストの99.9%が成功）。
 - 委任管理者の側で組織のアカウントを自動で有効にすると、あとから増えたアカウントも自動で対象になる
 - 検出結果は Security Hub へ送り、クロスリージョン集約で1か所にまとめて見る
 
-### ECR への docker push（get-login-password → docker login）
-
-IAM の権限だけでは、docker から ECR に認証されない。aws ecr get-login-password の出力を docker login --password-stdin に渡してから push する。
-- buildspec では pre_build でログイン、build でビルドとタグ付け、post_build で push
-- リポジトリポリシーを足しても、docker の認証エラーは直らない
-
 ### EKS から EFS を使う（マウントターゲット・SG・IRSA）
 
 Pod から EFS を使うには、通り道・通信の許可・API の権限の3つが要る。
@@ -2087,3 +2067,24 @@ GitHub への push などで CodeBuild のビルドを起動する仕組み（Co
 - 通り道：codeartifact.api と codeartifact.repositories のインターフェイスエンドポイント（プライベート DNS 有効）と、S3 のゲートウェイエンドポイント
 - 権限：GetAuthorizationToken、GetRepositoryEndpoint、ReadFromRepository と sts:GetServiceBearerToken
 - KMS キーの指定や HTTPS の全開放では、つながらないのは直らない
+
+### ECR への docker push（get-login-password → docker login）
+
+IAM の権限があっても、docker はログインしないと push できない。
+- pre_build で aws ecr get-login-password の出力を docker login --password-stdin に渡す
+- build でビルドとタグ付け、post_build で push
+- リポジトリポリシーの追加や特権モードでは、認証エラーは直らない
+
+### エイリアスの加重（Lambda）
+
+エイリアスが新旧2つの発行済みバージョンを指し、90%:10% のように割合で流すこと。
+- $LATEST を直接指すと、段階的な切り替えもロールバックも効かない（上げた瞬間に全員が新しいコードになる）
+- 流れは API Gateway → エイリアス → 版1 / 版2。エイリアスの加重に $LATEST は指定できない
+- CodeDeploy（SAM の DeploymentPreference）で割合を自動で動かし、アラームで自動ロールバックできる
+
+### ALBの加重ターゲットグループ
+
+1つのリスナールールの転送先に複数のターゲットグループを置き、それぞれに重みを付ける。
+- 95:5 のように割合で分けられる。重みを変えるとすぐ効き、0 にすれば戻せる
+- ドメイン、証明書、ALB はそのまま。パスベースのルールは URL で分けるだけで、割合では分けられない
+- Route 53 の加重はレコードが増え、TTL の分だけ反映が遅れる
