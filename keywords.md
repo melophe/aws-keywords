@@ -89,13 +89,6 @@ CodeBuild のビルドコンテナの中で docker build するために、Docke
 - Windows 環境と Lambda コンピュートでは使えない
 - ECR の認証エラーは解決しない（認証は aws ecr get-login-password と docker login）
 
-### ローカルキャッシュ（LOCAL_SOURCE / DOCKER_LAYER / CUSTOM）
-
-ビルドホスト上に置くキャッシュ。保存料・転送がかからない。
-- LOCAL_SOURCE_CACHE＝Git ソース、LOCAL_DOCKER_LAYER_CACHE＝Docker レイヤー（特権モード必須）、LOCAL_CUSTOM_CACHE＝paths のディレクトリ
-- S3 キャッシュはホストが変わっても使える（保存料・転送あり）
-- レジストリキャッシュは ECR のイメージを --cache-from で使う
-
 ### CodeCommitトリガー / 通知ルール
 
 トリガーはプッシュやブランチ作成で、送信先は SNS と Lambda。通知ルールは人への通知用で、送信先は SNS と Chatbot。
@@ -2019,3 +2012,16 @@ EC2 とオンプレのフックのうち、DownloadBundle と Install は CodeDe
 「企業が管理する鍵」で暗号化するなら、KMS のカスタマー管理キーを CodeBuild プロジェクトの暗号化キーに指定する。サービスロールにはそのキーの使用権限を付ける。
 - 指定しないと、AWS マネージドキー（aws/s3）が使われる。SSE-S3 も aws/s3 も AWS 側の管理
 - Jenkins の OS パッチやアップグレードをなくすなら、CodeBuild のマネージドイメージを使う
+
+### CodeBuild のキャッシュ（カスタム・Docker レイヤー・ソース）
+
+毎回同じものをダウンロードし直さないように、ビルドで使ったものを残しておく仕組み。カスタムキャッシュは、buildspec の cache の paths に書いたフォルダを残す。
+
+| ビルド | 残すフォルダの例 |
+|---|---|
+| Node.js | node_modules |
+| Java（Maven） | /root/.m2 |
+| Python | pip のキャッシュ |
+
+- ほかに、Git のソースを残すソースキャッシュと、Docker レイヤーを残すキャッシュ（特権モードが必要）がある
+- ローカルキャッシュはビルドのサーバーに置くので速いが、サーバーが変わると使えない。S3 キャッシュはどのサーバーでも使える
