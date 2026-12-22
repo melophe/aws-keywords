@@ -1,6 +1,6 @@
 # キーワード
 
-386語
+387語
 
 ## CodePipeline
 
@@ -2430,3 +2430,29 @@ X-Ray のサブセグメントに付ける追加情報。検索できるのは�
 - aws.ecs の ECS Task State Change で lastStatus が STOPPED のものを拾う。停止理由と終了コードが入る
 - awslogs はコンテナの出力、Container Insights はメトリクスで、停止理由は残らない
 - CloudTrail の StopTask は API で止めた分だけ
+
+### サービス固有の条件キー（サービス名: で始まる）
+
+そのサービスの操作にだけ付く条件。IAM ポリシーや SCP の Condition で使う（どのサービスでも使えるのは aws: で始まるキー）。
+
+| 条件キー | 何を絞れるか |
+|---|---|
+| ec2:MetadataHttpTokens | 起動時に IMDSv2 を必須にする |
+| ec2:RoleDelivery | 認証情報が IMDSv1 と v2 のどちらで取られたか |
+| ec2:InstanceType | 起動できるインスタンスタイプ |
+| ec2:Encrypted | 暗号化していない EBS ボリュームを作らせない |
+| ec2:CreateAction | タグ付けを、リソースの作成と同時だけ許可する |
+| iam:PassedToService | ロールを渡せるサービス |
+| iam:PermissionsBoundary | 境界を付けないとロールやユーザーを作れないようにする |
+| sts:ExternalId | 外部の会社に AssumeRole させるときの合言葉 |
+| s3:x-amz-server-side-encryption | アップロードの暗号化方式 |
+| s3:prefix | 一覧で見られるプレフィックス |
+| kms:ViaService | 指定したサービス経由だけ鍵を使わせる |
+| kms:GrantIsForAWSResource | AWS のサービスが使うグラントだけ作らせる |
+| lambda:VpcIds | VPC につながない関数を作らせない |
+| lambda:FunctionUrlAuthType | 認証なしの関数 URL を作らせない |
+| codecommit:References | main など特定のブランチへの直接 push を止める |
+| sns:Protocol | 購読で使えるプロトコル（HTTPS だけ、など） |
+| cloudformation:TemplateURL | 決めた場所のテンプレートだけでスタックを作らせる |
+| cloudformation:RoleArn | 指定したサービスロールを使うときだけ許可する |
+| ssm:resourceTag/キー名 | タグが合う台にだけ Session Manager で入れる |
