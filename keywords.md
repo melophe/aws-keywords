@@ -1028,12 +1028,6 @@ S3 バケットでサーバーアクセスログが有効かを検査する Conf
 
 ## 設定・シークレット
 
-### /aws/reference/secretsmanager/
-
-Parameter Store の予約パス。/aws/reference/secretsmanager/シークレット名 で、Parameter Store の API のまま Secrets Manager の値を読める。
-- Parameter Store しか読めないツールから Secrets Manager を使える
-- 自動ローテーション自体は Secrets Manager の機能
-
 ### AppConfig（設定・機能フラグを段階デプロイ）
 
 アプリの設定や機能フラグを環境ごとに管理し、段階的に配る Systems Manager の機能。
@@ -2025,3 +2019,10 @@ EC2 とオンプレのフックのうち、DownloadBundle と Install は CodeDe
 
 - ほかに、Git のソースを残すソースキャッシュと、Docker レイヤーを残すキャッシュ（特権モードが必要）がある
 - ローカルキャッシュはビルドのサーバーに置くので速いが、サーバーが変わると使えない。S3 キャッシュはどのサーバーでも使える
+
+### /aws/reference/secretsmanager/
+
+Parameter Store の参照の形のまま、Secrets Manager の値を読める予約パス。
+- タスク定義や buildspec のパラメータ参照に、そのまま書ける
+- 自動ローテーションは Secrets Manager の機能（Parameter Store にはない）
+- ECS は起動時に読むので、反映にはタスクの入れ替えが必要
