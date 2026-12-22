@@ -1,6 +1,6 @@
 # キーワード
 
-382語
+384語
 
 ## CodePipeline
 
@@ -88,12 +88,6 @@ CodeCommit の EventBridge イベントは、Pull Request State Change と Repos
 - Pull Request State Change の detail.event は pullRequestCreated / pullRequestSourceBranchUpdated / pullRequestStatusChanged / pullRequestMergeStatusUpdated
 
 ## CodeDeploy / SAM / CDK
-
-### describe-stacks の ParentId / RootId / StackStatusReason（ネストスタックの原因調査）
-
-ネストスタックの失敗原因は子スタックに残る。
-- 親で describe-stacks → 子の ParentId / RootId で子を特定
-- 子の StackStatusReason を見て、必要なら子で describe-stack-events
 
 ### continue-update-rollback / ResourcesToSkip
 
@@ -245,12 +239,6 @@ CA が失効させた証明書の一覧をまとめて配る方式。
 OIDC ID トークンのクレーム。aud＝トークンの対象（クライアント ID）、sub＝ユーザーや主体。
 - 信頼ポリシーでは IdP のドメイン名を前に付けたキー（例 token.actions.githubusercontent.com:sub）を使う
 - aud で「自分向けのトークンか」を確かめ、sub でリポジトリやブランチを絞る
-
-### AssumeRoleWithWebIdentity
-
-外部の OIDC IdP（GitHub Actions など）の ID トークンと引き換えに、IAM ロールの一時認証情報を取る STS の API。
-- 長期アクセスキーを GitHub などに置かずに済む
-- IAM の ID プロバイダー登録と、信頼ポリシーの条件（aud / sub）で呼び出し元を絞る
 
 ## 高可用性・DR
 
@@ -442,12 +430,6 @@ Application Auto Scaling に登録する「増減してよい値」。リソー�
 - 登録したあとにターゲット追跡やステップスケーリングのポリシーを付ける
 - 対象は ECS サービス、DynamoDB、Lambda のプロビジョンド同時実行、Aurora レプリカなど（EC2 は ASG）
 
-### タスクあたりのバックログ（キュー長÷タスク数）
-
-SQS のメッセージ数 ÷ 処理している ECS タスク数 で計算するカスタムメトリクス。
-- ECS サービスのターゲット追跡でこの値を目標にすると、1タスクあたりの待ちを一定に保てる
-- Metric Math で ApproximateNumberOfMessagesVisible と RunningTaskCount から作る
-
 ### ウォームプール（Stopped待機）
 
 初期化済みのインスタンスを Stopped（または Running / Hibernated）で待機させ、スケールアウトを速くする ASG の機能。
@@ -604,11 +586,6 @@ X-Ray のデータの単位。トレース＝リクエスト全体、セグメ�
 どのリクエストをトレースするかを、リザーバー（毎秒必ず記録する件数）＋固定レート（残りの割合）で決めるルール。
 - サービス名、HTTP メソッド、URL パスなどで対象を絞れる
 - 既定は毎秒1リクエスト＋5%
-
-### 注釈（annotation）／メタデータ
-
-X-Ray のセグメントに付ける追加情報。注釈はインデックスされて検索に使え、メタデータは検索に使えない。
-- 検索したい項目（ユーザー ID、注文 ID など）は注釈に入れる
 
 ### X-Rayデーモン（UDP 2000）
 
@@ -777,12 +754,6 @@ EC2 の基本メトリクスの間隔を、5分から1分にするだけの設�
 - EC2 タイプのままだと、アプリが応答しなくてもステータスチェックが正常なら置き換えない
 - 置き換え後の新しい台は起動テンプレートから作られる
 
-### Container Insights
-
-ECS・EKS のクラスター、サービス、タスク、Pod の CPU・メモリ・ネットワークなどを集める機能。
-- EKS では CloudWatch エージェント（と Fluent Bit）を DaemonSet で入れるか、CloudWatch Observability アドオンを使う
-- パフォーマンスログイベントとして CloudWatch Logs に入り、メトリクスとしても見られる
-
 ### Fluent Bit / FireLens
 
 コンテナのログを CloudWatch Logs、Firehose、OpenSearch などへ送る仕組み。保管の土台で、通知はしない。
@@ -849,12 +820,6 @@ ECR へのイメージの push が成功したときに、EventBridge に届く�
 OS の中の情報は CloudWatch エージェントが必要。メモリ、ディスク使用率、スワップ、procstat（プロセス単位）。
 - ログファイルの収集や、StatsD / collectd の受信もエージェント
 - 標準メトリクスは CPU、ネットワーク、ディスク I/O、ステータスチェック
-
-### Contributor Insights
-
-ログやメトリクスのデータから、キーごとの上位（トップ N）を出す機能。
-- DynamoDB でアクセスが多いキー（ホットパーティション）を見つける定番。GSI ごとにも有効にできる
-- CloudWatch Logs のログに対してルールを作ることもできる
 
 ## 分析（Athena / Glue）
 
@@ -1211,12 +1176,6 @@ Firehose で、レコードの中の値（JQ のインライン解析や Lambda�
 - CreateChangeSet で作り、ExecuteChangeSet で実行する
 - CodePipeline では CHANGE_SET_REPLACE → 手動承認 → CHANGE_SET_EXECUTE
 
-### Export / Fn::ImportValue（Resourcesの中で書く）
-
-Outputs の値に名前を付けて公開し（Export）、別のスタックから Fn::ImportValue で参照する仕組み。
-- Fn::ImportValue は Resources の中のプロパティに書ける
-- 参照しているスタックがある間は、エクスポートした値を削除・変更できない
-
 ### IaCジェネレーター（既存リソース→テンプレート / CDK）
 
 CloudFormation で管理していない既存リソースをスキャンして、テンプレートや CDK アプリを作る機能。
@@ -1360,12 +1319,6 @@ IPv6 アドレス用の AAAA レコードを、ALB や CloudFront などに向�
 複数のリソースと社内標準の設定をまとめた CDK の部品。
 - CodeArtifact などの社内パッケージリポジトリで配ると、チーム間で同じ標準部品を使える
 - CloudFormation モジュールや Service Catalog と並ぶ「標準化して配る」手段
-
-### Tags.of(scope).add()
-
-指定したスコープ（app / stack / construct）配下の、タグ付け可能な全リソースにタグを付ける CDK の書き方。
-- 中身は Aspects による処理。excludeResourceTypes で特定のリソースタイプを除外できる
-- 全リソースにコスト配分タグを漏れなく付ける定番
 
 ## Control Tower
 
@@ -1561,12 +1514,6 @@ AWS-RunPatchBaseline のパラメータ。関連付けを変えずに、その�
 - アクティベーションコードと ID を作り、SSM Agent に渡して登録する
 - 登録されたノードは mi- で始まる ID になる
 
-### State Manager
-
-「この状態を保て」という関連付け（Association）を、マネージドノードにスケジュールで繰り返し適用する機能。
-- SSM ドキュメント（AWS-RunPatchBaseline など）を対象ノードに適用し、設定のずれを定期的に直す
-- 1回だけの実行なら Run Command
-
 ## CloudFormation（設定の反映）
 
 ### cfn-init / cfn-hup
@@ -1609,12 +1556,6 @@ AMI の実体を所有アカウントに置いたまま、起動してよいア�
 - 対象はアカウント ID、組織 ARN、OU ARN（OU に後から入ったアカウントも自動で対象）。RAM では AMI は共有できない
 - 暗号化 AMI は CMK のキーポリシーでも共有先を許可する（aws/ebs は共有できない）
 - 別リージョンで使いたいなら CopyImage
-
-### cdk migrate（--from-scan／--from-stack／--from-path）
-
-既存のリソースやテンプレートから、CDK アプリ（L1 コンストラクト）を作るコマンド。
-- --from-scan＝IaC ジェネレーターのスキャン結果から、--from-stack＝既存スタックから、--from-path＝テンプレートファイルから
-- CfnInclude はテンプレートを取り込むが、コードには変換しない
 
 ### IaCジェネレーター（既存リソースのスキャン）
 
@@ -1670,18 +1611,6 @@ Lambda 関数の実行時のネットワーク通信（不審な通信、暗号�
 
 一般的な個人情報の型にない独自の形式（製品 ID、社員番号など）を、正規表現とキーワードで定義して検出する設定。
 - 無視する語や、キーワードとの最大一致距離も指定できる
-
-### API Gateway の mTLS（トラストストア）
-
-API Gateway の相互 TLS はカスタムドメインで有効にし、クライアント証明書を発行した CA の証明書を S3 のトラストストアに置いて指定する。
-- 失効した証明書は CRL などで拒否できる
-- ステージのクライアント証明書は、API Gateway がバックエンドに自分を証明するもので、向きが逆
-
-### CreateGrant（AWSServiceRoleForAutoScaling）
-
-CMK で暗号化した AMI を共有先の Auto Scaling で起動するには、共有先アカウントで AWSServiceRoleForAutoScaling にグラントを作る。
-- グラントは CreateGrant で作り、kms:CreateGrant が必要
-- AWS マネージドキー（aws/ebs など）はキーポリシーを編集できないので、他アカウントと共有できない
 
 ## S3
 
@@ -1830,13 +1759,6 @@ ACL を無効にして、全オブジェクトをバケット所有者のもの�
 - authenticated-read は、AWS アカウントを持つ人なら誰でも読める ACL
 - 特定のアカウントだけに読ませるなら、バケットポリシーの Principal に相手のロールの ARN を書く
 
-### appspec の files（source と destination・複数指定・permissions）
-
-リビジョンの中のファイル（source）を、サーバーのどこ（destination）に置くかを書く。EC2 とオンプレだけで使い、ECS と Lambda の appspec にはない。
-- source を / にするとフォルダの構造ごと全部置かれ、ファイルを指定すると destination の直下に置かれる
-- 何行でも書けて、同じファイルを別の場所にも置ける（例：/ → /var/www/html と、config/settings.json → /etc/app）。同じ名前のファイルがあるときの扱いは file_exists_behavior で決める
-- permissions は権限と所有者を付けるだけで、ファイルを置きはしない
-
 ### AWSSupport-TroubleshootEKSWorkerNode（ノードがクラスターに参加しない）
 
 ワーカーノードが EKS クラスターに参加しないとき、よくある原因をまとめて調べる SSM Automation のランブック。クラスター名とインスタンス ID を渡して動かす。
@@ -1863,18 +1785,6 @@ EC2 とオンプレのフックのうち、DownloadBundle と Install は CodeDe
 - AllowTraffic は、インスタンスをターゲットグループに登録して、ヘルスチェックを通るのを待つだけ。スクリプトがないのでログは出ない。ここで止まってタイムアウトしたら、ヘルスチェックのパス・ポート・正常のしきい値と、セキュリティグループを確かめる
 - スクリプトを書けるのは ApplicationStop、BeforeInstall、AfterInstall、ApplicationStart、ValidateService など
 - 前提ソフトの導入は BeforeInstall に書く（ファイルが置かれる前に動く）
-
-### デプロイ中のスケールアウトで古いリビジョンが混ざる
-
-デプロイの途中で Auto Scaling が台を増やすと、新しい台には前回成功したリビジョンが入る。デプロイは成功と出るが、古いコードで動く台が残る。
-
-| プロセス | やること |
-|---|---|
-| Launch | 台を増やす（スケールアウト、異常な台の入れ替えで新しい台を立てる） |
-| Terminate | 台を減らす（スケールイン、異常な台を消す） |
-
-- デプロイ中は Launch と Terminate を止める（SuspendProcesses）。終わったら元に戻す（ResumeProcesses）
-- 止める・戻すはライフサイクルのフックに組み込む。はじめのフック（ApplicationStop・BeforeInstall など）のスクリプトで止め、最後のフック（ValidateService など）のスクリプトで戻す
 
 ### API Gateway のカナリアリリース（本番ステージ・ステージ変数）
 
@@ -2068,13 +1978,6 @@ GitHub への push などで CodeBuild のビルドを起動する仕組み（Co
 - 権限：GetAuthorizationToken、GetRepositoryEndpoint、ReadFromRepository と sts:GetServiceBearerToken
 - KMS キーの指定や HTTPS の全開放では、つながらないのは直らない
 
-### ECR への docker push（get-login-password → docker login）
-
-IAM の権限があっても、docker はログインしないと push できない。
-- pre_build で aws ecr get-login-password の出力を docker login --password-stdin に渡す
-- build でビルドとタグ付け、post_build で push
-- リポジトリポリシーの追加や特権モードでは、認証エラーは直らない
-
 ### エイリアスの加重（Lambda）
 
 エイリアスが新旧2つの発行済みバージョンを指し、90%:10% のように割合で流すこと。
@@ -2097,11 +2000,6 @@ URL のパスで行き先を分けるもので、割合では分けられない�
 /api/*  → 新バージョン     ← そのパスへのアクセスは全部（100%）新しいほうへ
 それ以外 → 旧バージョン
 ```
-
-### CodePipeline の変数の名前空間（前のステージの出力を渡す）
-
-アクションに名前空間を付けると、その出力を後ろのアクションで #{名前空間.変数名} として使える。
-- CloudFormation の Outputs は、この変数で受けて ParameterOverrides に渡す
 
 ### CodePipeline のステージ失敗を通知する（EventBridge）
 
@@ -2220,12 +2118,6 @@ AWS Health の AWS_RISK_CREDENTIALS_EXPOSED を EventBridge で拾う。
 - 修復用のロールと再試行の回数を設定できる
 - 例：全開放の SSH を閉じる、公開された S3 をブロックする
 
-### Lambda のリソースポリシー（add-permission）
-
-S3 や Config などが関数を呼ぶには、関数の側で呼び出しを許可する。
-- CLI で設定すると自動で付かないので、ないと一度も呼ばれない
-- SourceArn と SourceAccount で、呼べる元を絞る
-
 ### CloudFormation のサービスロールと PassRole
 
 スタックの更新は、CloudFormation に渡したロールの権限で行う。
@@ -2275,11 +2167,6 @@ DB のパラメータグループで、暗号化していない接続を断る�
 AWS/Logs の IncomingBytes を、ロググループごとに見る。
 - SORT などの数式で、多い順に並べられる
 - Logs Insights と違い、クエリの料金がかからない
-
-### VPC フローログで接続を数える
-
-フローログを CloudWatch Logs に送り、メトリクスフィルターで数える。
-- サーバーにエージェントを入れずに、RDP（3389）などの接続を通知できる
 
 ### CloudWatch クロスアカウントオブザーバビリティ
 
@@ -2334,12 +2221,6 @@ Task State Change の STOPPED を EventBridge で拾い、CloudWatch Logs に残
 - 並列の数や再試行、DLQ を処理ごとに決められる
 - SQS にたまるので、処理側が止まっても失われない
 
-### SQS FIFO の MessageGroupId
-
-順番は、同じグループの中だけで守られる。
-- Lambda の並列の数は、グループの数まで
-- 全部同じ ID だと、1つずつしか処理されない
-
 ### EventBridge で別アカウントのイベントを集める
 
 中央のイベントバスのポリシーで、events:PutEvents を許可する。
@@ -2386,3 +2267,152 @@ Account Factory for Terraform は、フラグで初期設定を足せる。
 
 対象のアカウントに AWSControlTowerExecution ロールを用意して登録する。
 - プログラムからは、Account Factory の ProvisionProduct を呼ぶ
+
+### CodePipeline の変数の名前空間（前のステージの出力を渡す）
+
+CloudFormation の Outputs を、後ろのアクションへパラメータとして渡す。
+- 出す側のアクションに名前空間を付け、受ける側は ParameterOverrides で #{名前空間.出力キー} と書く
+- Export / Fn::ImportValue はスタック同士が結び付き、参照中は削除や変更ができなくなる
+
+### ECR への docker push（get-login-password → docker login）
+
+IAM の権限と Docker のログインは別。権限があっても、ログインしないと push は認証エラーになる。
+- pre_build で aws ecr get-login-password の出力を docker login --password-stdin に渡す
+- build でビルドとタグ付け、post_build で push
+- ロールの権限追加、特権モード、イメージの取得用の認証情報（ビルド環境用）では直らない
+
+### appspec の files（source と destination・複数指定・permissions）
+
+リビジョンの中のファイル（source）を、サーバーのどこ（destination）に置くかを書く。EC2 とオンプレだけで使う。
+- 何行でも書けて、同じファイルを別の場所にも置ける（例：/ → /var/www/html と、config/settings.json → /etc/app）
+- source を / にするとフォルダの構造ごと置かれ、ファイルを指定すると destination の直下に置かれる
+- permissions は権限と所有者を付けるだけで、ファイルは置かない
+
+### デプロイ中のスケールアウトで古いリビジョンが混ざる
+
+デプロイの途中で起動した台には、前回成功したリビジョンが入る。デプロイは成功と出るが、古いコードの台が残る。
+
+| プロセス | やること |
+|---|---|
+| Launch | 台を増やす（スケールアウト、異常な台の入れ替えで新しい台を立てる） |
+| Terminate | 台を減らす（スケールイン、異常な台を消す） |
+
+- デプロイ前に Launch と Terminate を一時停止し（SuspendProcesses）、終わったら再開する（ResumeProcesses）
+- 止めるのははじめのフック、戻すのは最後のフックのスクリプトに組み込める
+- OneAtATime にするとデプロイが長くなり、かえって起きやすい
+
+### Export / Fn::ImportValue（Resourcesの中で書く）
+
+Outputs の値を Export して、別のスタックから Fn::ImportValue で参照する。
+- Parameters には組み込み関数を書けない。Fn::ImportValue は Resources の中に書く
+- Fn::GetAtt は同じスタックの中だけで使える
+- 参照しているスタックがある間は、エクスポートした値を削除・変更できない
+
+### State Manager（稼働中の EC2 に設定を反映してずれを戻す）
+
+「この状態を保て」という関連付けを、タグで指定した台にスケジュールで繰り返し適用する。
+- ユーザーデータは初回の起動でしか動かないので、稼働中の台には届かない
+- CloudFormation で管理するなら、AWS::CloudFormation::Init＋cfn-init＋cfn-hup でもできる
+- Run Command は1回だけの実行。Config は OS の中のファイルの中身を調べられない
+
+### cdk migrate（--from-scan／--from-stack／--from-path）
+
+既存のリソースやテンプレートから、CDK アプリ（L1 コンストラクト）を作るコマンド。
+- --from-scan はアカウントを読み取るだけなので、元のリソースはスタックの管理下に入らない（インポートすると入る）。--filter で絞れる
+- 別のアカウントへ移すときは、Lambda のコードの置き場所（s3Bucket / s3Key）を確認してからデプロイする
+- --from-stack は既存スタックから、--from-path はテンプレートファイルから
+
+### CDK の共通構成とタグ（カスタム Construct / Tags.of）
+
+共通の構成はカスタム Construct のライブラリにして、サービスごとの独立したスタックから使う。
+- Tags.of(app).add() で、App 配下のタグ付けできる全リソースにタグが付く（excludeResourceTypes で除外できる）
+- NestedStack は親と一緒にデプロイされるので、サービスごとの個別デプロイにならない
+
+### 2つのリージョンで読み書きする（コンテナの構成）
+
+イメージ、データベース、ファイルの3層を、それぞれ両方のリージョンにそろえる。
+- ECR のレプリケーション（パイプラインは変えない）と、DynamoDB グローバルテーブル
+- S3 はマルチリージョンアクセスポイント＋双方向レプリケーション
+- 片方向のレプリケーションや CloudFront のオリジンフェイルオーバー（読み取り向け）では、両方で書けない
+
+### VPC フローログで接続を数える
+
+フローログを CloudWatch Logs に送り、メトリクスフィルターで数えてアラームから SNS へ通知する。
+- RDP は dstport=3389 と action=ACCEPT で絞る。サーバーにエージェントは要らない
+- Windows のイベント 4624 はログオン成功だけで、取るにはエージェントも要る
+- CloudTrail は API の記録なので、接続は残らない
+
+### Contributor Insights
+
+ログやメトリクスから、キーごとの上位（トップ N）を出す機能。
+- JSON ログなら、キーを instanceId、フィルターを ERROR にすると、エラーが多い台の順位が出る
+- INSIGHT_RULE_METRIC（MaxContributorValue）に異常検出アラームを付けると、ふだんより多いときに通知できる
+- DynamoDB の多く呼ばれるキー（ホットパーティション）を見つけるのにも使う
+
+### Container Insights
+
+ECS・EKS のクラスター、サービス、タスク、Pod の CPU やメモリを集める機能。
+- EKS はノードのロールに CloudWatchAgentServerPolicy を付け、CloudWatch エージェントと Fluent Bit を DaemonSet で入れる（アドオンでもよい）
+- Pod のメモリは pod_memory_utilization にアラームを付ける
+- コントロールプレーンのログには、Pod のリソース使用量は入らない
+
+### Lambda のリソースポリシー（add-permission）
+
+S3 や Config が関数を呼ぶには、関数の側で呼び出しを許可する。ないと一度も呼ばれず、ログも出ない。
+- Config のカスタムルールは、config.amazonaws.com に lambda:InvokeFunction を許可する
+- config:PutEvaluations は結果を返すための権限で、呼び出しの許可とは別
+- SourceArn と SourceAccount で、呼べる元を絞る
+
+### タスクあたりのバックログ（キュー長÷タスク数）
+
+見えているメッセージ数 ÷ 実行中のタスク数を、カスタムメトリクスにする。
+- Application Auto Scaling のターゲット追跡で、この値を目標にする
+- SQS のワーカーは I/O 待ちが多く、CPU はたまった量に比例しない
+
+### Config の非準拠通知を絞って整える
+
+今ある配信は変えず、EventBridge で別の通知を作る。
+- Config Rules Compliance Change を、ルール名と NON_COMPLIANT で絞る
+- 入力トランスフォーマーで読める文にして、新しい SNS トピックへ送る
+- SNS のフィルターポリシーは絞るだけで、文章は整えられない
+
+### describe-stacks の ParentId / RootId / StackStatusReason（ネストスタックの原因調査）
+
+ネストスタックの本当の失敗原因は、子スタックに残る。
+- describe-stacks の結果から、ParentId が親と同じ子スタックを抜き出す
+- 子の StackStatusReason を見る。足りなければ子で describe-stack-events
+- NestedStackReason という項目はない
+
+### SQS FIFO の MessageGroupId
+
+順番の保証と並列処理は、グループごと。
+- 固定の値だと1つずつしか処理されないので、注文 ID などを MessageGroupId にする
+- 同時実行の上限を上げても、グループが1つなら並列は1のまま
+- 重複排除 ID は、並列の数には関係ない
+
+### 注釈（annotation）／メタデータ
+
+X-Ray のサブセグメントに付ける追加情報。検索できるのは注釈だけ。
+- 顧客 ID などは addAnnotation で記録し、annotation.customer_id = "値" で絞り込む
+- メタデータは索引が作られないので、検索に使えない
+
+### AssumeRoleWithWebIdentity
+
+外部の OIDC の ID トークンと引き換えに、IAM ロールの一時認証情報を取る STS の API。
+- IAM に OIDC ID プロバイダーを作り、ロールの信頼ポリシーで Federated と aud を確かめる
+- ユーザー専用の S3 の場所は、ポリシー変数の sub で分ける
+- OIDC の IdP は SAML として登録できない。GetFederationToken は長期キーが要る
+
+### API Gateway の mTLS（トラストストア）
+
+カスタムドメインで相互 TLS を有効にし、許可したクライアントだけに呼ばせる。
+- Private CA で相手ごとのクライアント証明書を発行して配る
+- CA のルート証明書を PEM のトラストストアとして S3 に置く
+- ステージのクライアント証明書は API Gateway → バックエンド向けで、向きが逆
+
+### CreateGrant（AWSServiceRoleForAutoScaling）
+
+暗号化した AMI を、別アカウントの Auto Scaling で起動するための手順。
+- aws/ebs キーは共有できないので、カスタマー管理キーで暗号化する
+- キーポリシーで相手アカウントに復号と CreateGrant などを許可し、AMI を共有する
+- 相手アカウントで AWSServiceRoleForAutoScaling 向けの KMS グラントを作る
