@@ -50,13 +50,6 @@ CodePipeline のサービスロールに要る権限の一覧。
 - 各アクションの起動権限（codebuild:StartBuild、codedeploy:CreateDeployment、ecs:UpdateService、lambda:InvokeFunction など）とソース取得（codestar-connections:UseConnection など）
 - CloudFormation にロールを渡すなら iam:PassRole、クロスアカウントなら sts:AssumeRole
 
-### CodePipeline のクロスアカウントデプロイ（AssumeRole・KMS キー）
-
-ツール用アカウント A のパイプラインから、本番アカウント B にデプロイする構成。長期のアクセスキーは使わず、B のロールを引き受ける。
-- B にロールを作り、信頼ポリシーで A を許可する。A のパイプラインのサービスロールには、そのロールへの sts:AssumeRole を付ける
-- アーティファクトはカスタマー管理の KMS キーで暗号化し、バケットポリシーとキーポリシーで B のロールに読み取りと復号を許可する
-- aws/s3 のマネージドキーはキーポリシーを変えられないので、別アカウントに復号させられない
-
 ## CodeBuild / CodeCommit
 
 ### buildspec
@@ -113,12 +106,6 @@ CodeBuild のビルドコンテナの中で docker build するために、Docke
 CodeCommit の EventBridge イベントは、Pull Request State Change と Repository State Change の2種類。
 - Repository State Change の detail.event は referenceCreated / referenceUpdated / referenceDeleted（ブランチ・タグ）
 - Pull Request State Change の detail.event は pullRequestCreated / pullRequestSourceBranchUpdated / pullRequestStatusChanged / pullRequestMergeStatusUpdated
-
-### ECR への docker push（get-login-password → docker login）
-
-IAM の権限だけでは、docker から ECR に認証されない。aws ecr get-login-password の出力を docker login --password-stdin に渡してから push する。
-- buildspec では pre_build でログイン、build でビルドとタグ付け、post_build で push
-- リポジトリポリシーを足しても、docker の認証エラーは直らない
 
 ## CodeDeploy / SAM / CDK
 
@@ -315,13 +302,6 @@ AMI を作る工場。ゴールデン AMI の定期パッチと組織への配�
 - レシピ（ベース AMI＋コンポーネント）、インフラストラクチャ設定（ビルド環境）、ディストリビューション設定（共有・起動テンプレート更新・SSM パラメータへの AMI ID 書き込み）
 - パイプラインは cron スケジュールか、依存（ベース AMI など）の更新時に実行
 
-### ネットに出られない VPC から CodeArtifact を使う
-
-インターネットに出られない VPC から CodeArtifact を使うには、エンドポイントと権限が要る。
-- インターフェイスエンドポイントを2つ作り、プライベート DNS を有効にする：codeartifact.api、codeartifact.repositories
-- パッケージの中身は S3 にあるので、S3 のゲートウェイエンドポイントも要る
-- ロールに次の権限を付ける：GetAuthorizationToken、GetRepositoryEndpoint、ReadFromRepository、sts:GetServiceBearerToken
-
 ## 高可用性・DR
 
 ### 加重ルーティング / TTL
@@ -479,19 +459,6 @@ FSx for NetApp ONTAP のボリュームを、別のファイルシステム（�
 セカンダリが最新まで同期してから役割を入れ替える、計画的な切り替え。
 - RPO はゼロで、旧プライマリは自動でセカンダリになる
 - 障害時に強制的に切り替えるフェイルオーバーとは別
-
-### EKS から EFS を使う（マウントターゲット・SG・IRSA）
-
-Pod から EFS を使うには、通り道・通信の許可・API の権限の3つが要る。
-- ノードのある各サブネットにマウントターゲットを作る
-- マウントターゲットの SG で、ノードの SG から NFS（TCP 2049）を許可する
-- EFS CSI ドライバーのサービスアカウントに、EFS の API を呼べるロールを IRSA で付ける
-
-### FSx for NetApp ONTAP（SMB と NFS の両方）
-
-1つのボリュームを SMB と NFS の両方で共有できる。マルチ AZ 配置なら、AZ の障害にも耐える。
-- FSx for Windows File Server は SMB だけなので、Linux から NFS ではマウントできない
-- マウント処理は起動テンプレートのユーザーデータに書き、インスタンスリフレッシュで今ある台を入れ替える
 
 ## スケーリング・サーバーレス・ストリーム
 
@@ -1210,13 +1177,6 @@ CloudWatch エージェントの設定を Parameter Store に1か所置き、ユ
 
 ## CodeDeploy フック
 
-### エージェント専用のフック（DownloadBundle・Install・BlockTraffic・AllowTraffic）
-
-EC2 とオンプレのフックのうち、DownloadBundle と Install は CodeDeploy 自身が動かすので、スクリプトを書けない。ロードバランサーがあるときは BlockTraffic と AllowTraffic も同じ。
-- AllowTraffic は、インスタンスをターゲットグループに登録して、ヘルスチェックを通るのを待つだけ。スクリプトがないのでログは出ない。ここで止まってタイムアウトしたら、ヘルスチェックのパス・ポート・正常のしきい値と、セキュリティグループを確かめる
-- スクリプトを書けるのは ApplicationStop、BeforeInstall、AfterInstall、ApplicationStart、ValidateService など
-- 前提ソフトの導入は BeforeInstall に書く（ファイルが置かれる前に動く）
-
 ### ApplicationStop は前回成功したリビジョンのスクリプトが動く
 
 ApplicationStop では、新しく配るリビジョンではなく、前回成功したリビジョンの appspec のスクリプトが動く。
@@ -1235,33 +1195,6 @@ CodeDeploy のログの置き場所。
 - scripts.log＝/opt/codedeploy-agent/deployment-root/<デプロイグループID>/<デプロイID>/logs/scripts.log。フックのスクリプトの出力を全部残す
 - codedeploy-agent.log＝/var/log/aws/codedeploy-agent/。エージェント自体の動作
 - コンソールの「イベントの表示」はスクリプト出力の末尾（約2,048文字）だけ
-
-## CodeDeploy AppSpec files
-
-### appspec の files（source と destination・複数指定・permissions）
-
-リビジョンの中のファイル（source）を、サーバーのどこ（destination）に置くかを書く。EC2 とオンプレだけで使い、ECS と Lambda の appspec にはない。
-- source を / にするとフォルダの構造ごと全部置かれ、ファイルを指定すると destination の直下に置かれる
-- 何行でも書けて、同じファイルを別の場所にも置ける（例：/ → /var/www/html と、config/settings.json → /etc/app）。同じ名前のファイルがあるときの扱いは file_exists_behavior で決める
-- permissions は権限と所有者を付けるだけで、ファイルを置きはしない
-
-## ECS ヘルスチェック
-
-### healthCheckGracePeriodSeconds（起動が遅くてタスクが起動・停止を繰り返す）
-
-ECS サービスの設定。タスクが起動してから決めた時間のあいだ、ALB のヘルスチェックに落ちても無視する。アプリの起動が遅くなったら、この値を起動にかかる時間より長くする。
-- 猶予の時間が過ぎたら、ふつうに判定する
-- コンテナ定義の healthCheck と startPeriod は、コンテナの中で動くチェック用で、ALB の判定には効かない
-- ターゲットグループのしきい値や間隔を延ばすと、全部のタスクで本当の異常に気づくのが遅れる
-
-## イミュータブルデプロイ
-
-### Elastic Beanstalk の Immutable デプロイ（一時的な ASG で試す）
-
-今動いている台は書き換えず、一時的な ASG に新しい台を立ててヘルスチェックする。通れば本番に入れ、失敗すれば一時的な ASG を捨てるだけで、今の台は無傷のまま。
-- Rolling with additional batch は追加の台を使うが、今動いている台も順に置き換えていく
-- 環境を作り直しても DB を残すなら、RDS は環境の外に作り、接続先は環境プロパティで渡す
-- デプロイ結果やヘルスの変化は、環境の通知メール設定（SNS 経由）で届く
 
 ## CloudFormation の CodeDeploy blue/green
 
@@ -1313,15 +1246,6 @@ ECS のローリング更新中にタスクの起動失敗を数え、デプロ�
 ECS サービスの alarmConfiguration。指定した CloudWatch アラームが ALARM になるとデプロイを失敗にする。
 - サーキットブレーカーの rollback が有効なら、自動ロールバックされる
 - エラー率やレイテンシーなど、タスクの起動失敗以外の異常でも止められる
-
-## API Gateway のカナリアリリース
-
-### API Gateway のカナリアリリース（本番ステージ・ステージ変数）
-
-本番のステージの中で有効にする。URL は変わらず、一部のリクエストだけが新しいデプロイへ行く。
-- カナリアへ流す割合を少しずつ上げる。カナリア用のステージ変数で新しい Lambda エイリアスを指し、統合の URI では ${stageVariables.変数名} として使う
-- 異常があればカナリアを消すと、全部が元のデプロイに戻る。問題がなければ昇格（promote）して本番にする
-- 別のステージを作って Route 53 で分けると URL が変わる。CodeDeploy で Lambda を段階的に切り替えるときは、$LATEST ではなくエイリアスを使う
 
 ## Kinesis Data Firehose
 
@@ -1757,20 +1681,6 @@ Image Builder で作った AMI やコンテナイメージを、どのリージ�
 - 起動テンプレートの Latest を参照する Auto Scaling グループなら、ビルド後に設定を直さなくても新しい AMI で起動する。Parameter Store に書く場合も、Auto Scaling グループが参照するのは起動テンプレート（SSM パラメータ型）。
 - 暗号化 AMI を配るときは kmsKeyId で配布先のキーを指定できる
 
-### Image Builder パイプラインの実行方法（スケジュール / 依存関係の更新）
-
-パイプラインの起動は、手動・スケジュール・依存関係の更新の3通り。毎週パッチ済みの AMI を作るなら、cron 式のスケジュール。
-- EXPRESSION_MATCH_ONLY は cron に合えば必ず実行、EXPRESSION_MATCH_AND_DEPENDENCY_UPDATES_AVAILABLE は新しい版があるときだけ実行する（無駄なビルドが減る）
-- 外から起動したいときは、EventBridge や CodePipeline から StartImagePipelineExecution を呼ぶ
-- レシピ・コンポーネント・イメージは RAM で共有できるが、できあがった AMI の共有は起動許可
-
-### ECS on Fargate と EC2＋AMI の使い分け（実行環境の差の吸収 / サーバー保守の排除）
-
-アプリごとに実行環境が違い、サーバー保守もなくしたいなら、コンテナにして Fargate で動かす。
-- ライブラリや OS の差は、Dockerfile でイメージに閉じ込めて吸収する（ビルドは CodeBuild、置き場は ECR）
-- Fargate はサーバーを持たないので、ホストのパッチ適用や容量の管理が要らない
-- Image Builder で AMI を作って Auto Scaling グループで動かす方法は、EC2 の保守が残り、AMI もアプリの数だけ増える
-
 ### CopyPackageVersions（同一ドメイン内で昇格）
 
 CodeArtifact で、テストに合格したパッケージバージョンを開発用から本番用リポジトリへコピーする API。同じドメイン内だけ。
@@ -1843,13 +1753,6 @@ Lambda 関数の実行時のネットワーク通信（不審な通信、暗号�
 一般的な個人情報の型にない独自の形式（製品 ID、社員番号など）を、正規表現とキーワードで定義して検出する設定。
 - 無視する語や、キーワードとの最大一致距離も指定できる
 
-### Macie の組織展開（委任管理者 / 自動有効化 / Security Hub への集約）
-
-複数アカウント・複数リージョンの S3 の機密データを、手間をかけずに見張る方法。管理アカウントが委任管理者を指定し、委任管理者から組織全体を有効化する。
-- Macie はリージョン単位のサービスなので、委任管理者の指定は使うリージョンごとに行う
-- 委任管理者の側で組織のアカウントを自動で有効にすると、あとから増えたアカウントも自動で対象になる
-- 検出結果は Security Hub へ送り、クロスリージョン集約で1か所にまとめて見る
-
 ### API Gateway の mTLS（トラストストア）
 
 API Gateway の相互 TLS はカスタムドメインで有効にし、クライアント証明書を発行した CA の証明書を S3 のトラストストアに置いて指定する。
@@ -1870,12 +1773,6 @@ SSE-KMS で、バケット単位のデータキーを S3 側で一定時間使�
 - KMS へのリクエストが最大99%減り、コストとスロットリングを抑えられる
 - CloudTrail の KMS イベントは、バケット ARN 単位で記録される
 
-### S3 のオブジェクト所有者「バケット所有者強制」
-
-ACL を無効にして、全オブジェクトをバケット所有者のものにする設定。誰が読めるかはバケットポリシーだけで決まる。
-- authenticated-read は、AWS アカウントを持つ人なら誰でも読める ACL
-- 特定のアカウントだけに読ませるなら、バケットポリシーの Principal に相手のロールの ARN を書く
-
 ## KMS
 
 ### kms:ViaService（指定サービス経由だけキー使用を許可）
@@ -1895,25 +1792,6 @@ KMS へのリクエストが、どの AWS サービスを経由したかで絞�
 
 ## CodeDeploy
 
-### デプロイ中のスケールアウトで古いリビジョンが混ざる
-
-デプロイの途中で Auto Scaling が台を増やすと、新しい台には前回成功したリビジョンが入る。デプロイは成功と出るが、古いコードで動く台が残る。
-
-| プロセス | やること |
-|---|---|
-| Launch | 台を増やす（スケールアウト、異常な台の入れ替えで新しい台を立てる） |
-| Terminate | 台を減らす（スケールイン、異常な台を消す） |
-
-- デプロイ中は Launch と Terminate を止める（SuspendProcesses）。終わったら元に戻す（ResumeProcesses）
-- 止める・戻すはライフサイクルのフックに組み込む。はじめのフック（ApplicationStop・BeforeInstall など）のスクリプトで止め、最後のフック（ValidateService など）のスクリプトで戻す
-
-### CodeDeploy エージェントの通り道と権限（BeforeInstall 以降がスキップされる）
-
-エージェントは、自分から CodeDeploy のエンドポイントに指示を取りに行き、リビジョンを S3 から取ってくる。**通り道と権限の2つとも**そろわないと、ライフサイクルイベントが進まずスキップになる。
-- 通り道：プライベートサブネットなら、NAT ゲートウェイか、codedeploy-commands-secure などのインターフェイスエンドポイントと、S3 のゲートウェイエンドポイントを用意する
-- 権限：インスタンスプロファイルに、リビジョンのバケットへの s3:Get* と s3:List* を付ける
-- サービスロール（AWSCodeDeployRole）は CodeDeploy 側が使う権限で、エージェントの取得とは関係ない
-
 ### MinimumHealthyHosts（FLEET_PERCENT / HOST_COUNT）
 
 CodeDeploy で、デプロイ中に正常な状態で残すホストの割合（FLEET_PERCENT）または台数（HOST_COUNT）。
@@ -1921,25 +1799,7 @@ CodeDeploy で、デプロイ中に正常な状態で残すホストの割合（
 - FLEET_PERCENT 75 なら40台のうち30台が残り、一度に更新するのは最大10台
 - HOST_COUNT の value は「残す台数」。HalfAtATime は半分を残す、OneAtATime は1台ずつ
 
-### カーネルパラメータを変えるなら EC2
-
-App Runner・Fargate・Lambda は、サーバーのカーネルを AWS が管理していて、利用者は変えられない。
-- EC2 Auto Scaling ＋ CodeDeploy なら、BeforeInstall フックでミドルウェアの導入とカーネルの設定ができる
-- Fargate はタスク定義の systemControls で、一部のパラメータだけ変えられる
-
-### CodeDeploy のタググループ（中は OR、グループ同士は AND）
-
-デプロイグループの EC2 タグの指定。同じタググループの中のタグは OR、タググループ同士は AND。
-- 「Production かつ Web」にしたいなら、タググループを2つに分けて、1つずつ書く
-- 1つのグループに2つ書くと、どちらかのタグが付いたインスタンス全部が対象になる
-
 ## Systems Manager
-
-### AWSSupport-TroubleshootEKSWorkerNode（ノードがクラスターに参加しない）
-
-ワーカーノードが EKS クラスターに参加しないとき、よくある原因をまとめて調べる SSM Automation のランブック。クラスター名とインスタンス ID を渡して動かす。
-- IAM ロール、サブネットのタグ、セキュリティグループ、クラスターエンドポイントへの DNS 解決と到達性を一度に確かめ、レポートを出す
-- Reachability Analyzer はネットワークの経路しか見ない。IAM やタグの不備は分からない
 
 ### {{ssm-secure:名前}}
 
@@ -2012,3 +1872,137 @@ CloudTrail の証跡が何を記録するかを決めるフィルター。1つ�
 
 SLO＝目標（例：カレンダー月でリクエストの99.9%が成功）。エラーバジェット＝許される失敗の量。バーンレート＝それを使う速さ。
 - バーンレートにアラームを付けると、SLO 違反になる前に通知できる
+
+## 最近追加
+
+### Image Builder パイプラインの実行方法（スケジュール / 依存関係の更新）
+
+パイプラインの起動は、手動・スケジュール・依存関係の更新の3通り。毎週パッチ済みの AMI を作るなら、cron 式のスケジュール。
+- EXPRESSION_MATCH_ONLY は cron に合えば必ず実行、EXPRESSION_MATCH_AND_DEPENDENCY_UPDATES_AVAILABLE は新しい版があるときだけ実行する（無駄なビルドが減る）
+- 外から起動したいときは、EventBridge や CodePipeline から StartImagePipelineExecution を呼ぶ
+- レシピ・コンポーネント・イメージは RAM で共有できるが、できあがった AMI の共有は起動許可
+
+### ECS on Fargate と EC2＋AMI の使い分け（実行環境の差の吸収 / サーバー保守の排除）
+
+アプリごとに実行環境が違い、サーバー保守もなくしたいなら、コンテナにして Fargate で動かす。
+- ライブラリや OS の差は、Dockerfile でイメージに閉じ込めて吸収する（ビルドは CodeBuild、置き場は ECR）
+- Fargate はサーバーを持たないので、ホストのパッチ適用や容量の管理が要らない
+- Image Builder で AMI を作って Auto Scaling グループで動かす方法は、EC2 の保守が残り、AMI もアプリの数だけ増える
+
+### Macie の組織展開（委任管理者 / 自動有効化 / Security Hub への集約）
+
+複数アカウント・複数リージョンの S3 の機密データを、手間をかけずに見張る方法。管理アカウントが委任管理者を指定し、委任管理者から組織全体を有効化する。
+- Macie はリージョン単位のサービスなので、委任管理者の指定は使うリージョンごとに行う
+- 委任管理者の側で組織のアカウントを自動で有効にすると、あとから増えたアカウントも自動で対象になる
+- 検出結果は Security Hub へ送り、クロスリージョン集約で1か所にまとめて見る
+
+### ECR への docker push（get-login-password → docker login）
+
+IAM の権限だけでは、docker から ECR に認証されない。aws ecr get-login-password の出力を docker login --password-stdin に渡してから push する。
+- buildspec では pre_build でログイン、build でビルドとタグ付け、post_build で push
+- リポジトリポリシーを足しても、docker の認証エラーは直らない
+
+### ネットに出られない VPC から CodeArtifact を使う
+
+インターネットに出られない VPC から CodeArtifact を使うには、エンドポイントと権限が要る。
+- インターフェイスエンドポイントを2つ作り、プライベート DNS を有効にする：codeartifact.api、codeartifact.repositories
+- パッケージの中身は S3 にあるので、S3 のゲートウェイエンドポイントも要る
+- ロールに次の権限を付ける：GetAuthorizationToken、GetRepositoryEndpoint、ReadFromRepository、sts:GetServiceBearerToken
+
+### EKS から EFS を使う（マウントターゲット・SG・IRSA）
+
+Pod から EFS を使うには、通り道・通信の許可・API の権限の3つが要る。
+- ノードのある各サブネットにマウントターゲットを作る
+- マウントターゲットの SG で、ノードの SG から NFS（TCP 2049）を許可する
+- EFS CSI ドライバーのサービスアカウントに、EFS の API を呼べるロールを IRSA で付ける
+
+### FSx for NetApp ONTAP（SMB と NFS の両方）
+
+1つのボリュームを SMB と NFS の両方で共有できる。マルチ AZ 配置なら、AZ の障害にも耐える。
+- FSx for Windows File Server は SMB だけなので、Linux から NFS ではマウントできない
+- マウント処理は起動テンプレートのユーザーデータに書き、インスタンスリフレッシュで今ある台を入れ替える
+
+### カーネルパラメータを変えるなら EC2
+
+App Runner・Fargate・Lambda は、サーバーのカーネルを AWS が管理していて、利用者は変えられない。
+- EC2 Auto Scaling ＋ CodeDeploy なら、BeforeInstall フックでミドルウェアの導入とカーネルの設定ができる
+- Fargate はタスク定義の systemControls で、一部のパラメータだけ変えられる
+
+### CodeDeploy のタググループ（中は OR、グループ同士は AND）
+
+デプロイグループの EC2 タグの指定。同じタググループの中のタグは OR、タググループ同士は AND。
+- 「Production かつ Web」にしたいなら、タググループを2つに分けて、1つずつ書く
+- 1つのグループに2つ書くと、どちらかのタグが付いたインスタンス全部が対象になる
+
+### S3 のオブジェクト所有者「バケット所有者強制」
+
+ACL を無効にして、全オブジェクトをバケット所有者のものにする設定。誰が読めるかはバケットポリシーだけで決まる。
+- authenticated-read は、AWS アカウントを持つ人なら誰でも読める ACL
+- 特定のアカウントだけに読ませるなら、バケットポリシーの Principal に相手のロールの ARN を書く
+
+### appspec の files（source と destination・複数指定・permissions）
+
+リビジョンの中のファイル（source）を、サーバーのどこ（destination）に置くかを書く。EC2 とオンプレだけで使い、ECS と Lambda の appspec にはない。
+- source を / にするとフォルダの構造ごと全部置かれ、ファイルを指定すると destination の直下に置かれる
+- 何行でも書けて、同じファイルを別の場所にも置ける（例：/ → /var/www/html と、config/settings.json → /etc/app）。同じ名前のファイルがあるときの扱いは file_exists_behavior で決める
+- permissions は権限と所有者を付けるだけで、ファイルを置きはしない
+
+### AWSSupport-TroubleshootEKSWorkerNode（ノードがクラスターに参加しない）
+
+ワーカーノードが EKS クラスターに参加しないとき、よくある原因をまとめて調べる SSM Automation のランブック。クラスター名とインスタンス ID を渡して動かす。
+- IAM ロール、サブネットのタグ、セキュリティグループ、クラスターエンドポイントへの DNS 解決と到達性を一度に確かめ、レポートを出す
+- Reachability Analyzer はネットワークの経路しか見ない。IAM やタグの不備は分からない
+
+### healthCheckGracePeriodSeconds（起動が遅くてタスクが起動・停止を繰り返す）
+
+ECS サービスの設定。タスクが起動してから決めた時間のあいだ、ALB のヘルスチェックに落ちても無視する。アプリの起動が遅くなったら、この値を起動にかかる時間より長くする。
+- 猶予の時間が過ぎたら、ふつうに判定する
+- コンテナ定義の healthCheck と startPeriod は、コンテナの中で動くチェック用で、ALB の判定には効かない
+- ターゲットグループのしきい値や間隔を延ばすと、全部のタスクで本当の異常に気づくのが遅れる
+
+### CodeDeploy エージェントの通り道と権限（BeforeInstall 以降がスキップされる）
+
+エージェントは、自分から CodeDeploy のエンドポイントに指示を取りに行き、リビジョンを S3 から取ってくる。**通り道と権限の2つとも**そろわないと、ライフサイクルイベントが進まずスキップになる。
+- 通り道：プライベートサブネットなら、NAT ゲートウェイか、codedeploy-commands-secure などのインターフェイスエンドポイントと、S3 のゲートウェイエンドポイントを用意する
+- 権限：インスタンスプロファイルに、リビジョンのバケットへの s3:Get* と s3:List* を付ける
+- サービスロール（AWSCodeDeployRole）は CodeDeploy 側が使う権限で、エージェントの取得とは関係ない
+
+### エージェント専用のフック（DownloadBundle・Install・BlockTraffic・AllowTraffic）
+
+EC2 とオンプレのフックのうち、DownloadBundle と Install は CodeDeploy 自身が動かすので、スクリプトを書けない。ロードバランサーがあるときは BlockTraffic と AllowTraffic も同じ。
+- AllowTraffic は、インスタンスをターゲットグループに登録して、ヘルスチェックを通るのを待つだけ。スクリプトがないのでログは出ない。ここで止まってタイムアウトしたら、ヘルスチェックのパス・ポート・正常のしきい値と、セキュリティグループを確かめる
+- スクリプトを書けるのは ApplicationStop、BeforeInstall、AfterInstall、ApplicationStart、ValidateService など
+- 前提ソフトの導入は BeforeInstall に書く（ファイルが置かれる前に動く）
+
+### デプロイ中のスケールアウトで古いリビジョンが混ざる
+
+デプロイの途中で Auto Scaling が台を増やすと、新しい台には前回成功したリビジョンが入る。デプロイは成功と出るが、古いコードで動く台が残る。
+
+| プロセス | やること |
+|---|---|
+| Launch | 台を増やす（スケールアウト、異常な台の入れ替えで新しい台を立てる） |
+| Terminate | 台を減らす（スケールイン、異常な台を消す） |
+
+- デプロイ中は Launch と Terminate を止める（SuspendProcesses）。終わったら元に戻す（ResumeProcesses）
+- 止める・戻すはライフサイクルのフックに組み込む。はじめのフック（ApplicationStop・BeforeInstall など）のスクリプトで止め、最後のフック（ValidateService など）のスクリプトで戻す
+
+### API Gateway のカナリアリリース（本番ステージ・ステージ変数）
+
+本番のステージの中で有効にする。URL は変わらず、一部のリクエストだけが新しいデプロイへ行く。
+- カナリアへ流す割合を少しずつ上げる。カナリア用のステージ変数で新しい Lambda エイリアスを指し、統合の URI では ${stageVariables.変数名} として使う
+- 異常があればカナリアを消すと、全部が元のデプロイに戻る。問題がなければ昇格（promote）して本番にする
+- 別のステージを作って Route 53 で分けると URL が変わる。CodeDeploy で Lambda を段階的に切り替えるときは、$LATEST ではなくエイリアスを使う
+
+### Elastic Beanstalk の Immutable デプロイ（一時的な ASG で試す）
+
+今動いている台は書き換えず、一時的な ASG に新しい台を立ててヘルスチェックする。通れば本番に入れ、失敗すれば一時的な ASG を捨てるだけで、今の台は無傷のまま。
+- Rolling with additional batch は追加の台を使うが、今動いている台も順に置き換えていく
+- 環境を作り直しても DB を残すなら、RDS は環境の外に作り、接続先は環境プロパティで渡す
+- デプロイ結果やヘルスの変化は、環境の通知メール設定（SNS 経由）で届く
+
+### CodePipeline のクロスアカウントデプロイ（AssumeRole・KMS キー）
+
+ツール用アカウント A のパイプラインから、本番アカウント B にデプロイする構成。長期のアクセスキーは使わず、B のロールを引き受ける。
+- B にロールを作り、信頼ポリシーで A を許可する。A のパイプラインのサービスロールには、そのロールへの sts:AssumeRole を付ける
+- アーティファクトはカスタマー管理の KMS キーで暗号化し、バケットポリシーとキーポリシーで B のロールに読み取りと復号を許可する
+- aws/s3 のマネージドキーはキーポリシーを変えられないので、別アカウントに復号させられない
