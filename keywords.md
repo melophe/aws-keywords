@@ -1,6 +1,6 @@
 # キーワード
 
-322語
+323語
 
 ## CodePipeline
 
@@ -126,18 +126,6 @@ EC2/オンプレでは、各インスタンスのエージェントが S3（ま�
 - ASG で増えた台も対象にするには、起動テンプレートの AMI にエージェントを入れておく
 - S3 から取る権限はインスタンスプロファイルに付ける
 - ECS / Lambda のデプロイにはエージェントは不要
-
-### appspec / フック / ValidateService
-
-appspec はリビジョンのルートに置く。フックは決まったタイミング（BeforeInstall、ApplicationStart、ValidateService など）でスクリプトを動かす場所。
-- ValidateService が失敗するとデプロイ失敗になり、自動ロールバックが発動する
-- EC2/オンプレのフックはスクリプト、ECS/Lambda のフックは Lambda 関数
-
-### Blue/Green / Canary / Linear
-
-トラフィックを新しい版へ移すやり方。
-- Blue/Green＝別環境へ切り替え、Canary＝一部だけ先に移す（Canary10Percent5Minutes）、Linear＝同じ割合ずつ移す（Linear10PercentEvery1Minute）、AllAtOnce＝一気に
-- Lambda と ECS はトラフィックの割合で移し、EC2/オンプレの Blue/Green はインスタンスを入れ替える
 
 ### taskdef.json / imagedefinitions.json
 
@@ -2026,3 +2014,24 @@ Parameter Store の参照の形のまま、Secrets Manager の値を読める予
 - タスク定義や buildspec のパラメータ参照に、そのまま書ける
 - 自動ローテーションは Secrets Manager の機能（Parameter Store にはない）
 - ECS は起動時に読むので、反映にはタスクの入れ替えが必要
+
+### Canary / Linear / AllAtOnce（段階的な切り替え）
+
+新しい版へのトラフィックの移し方。「段階的に」は Canary と Linear のどちらも当てはまる。
+- 「まず10%で様子を見て、残りを全部」＝ Canary（Canary10Percent5Minutes）
+- 「10%ずつ、一定の間隔で」＝ Linear（Linear10PercentEvery1Minute）
+- 「一度に全部切り替え」＝ AllAtOnce（段階的ではない）
+
+### ValidateService（動作を確かめて自動ロールバック）
+
+appspec の最後のフックで、起動した新しい版にテスト用のリクエストを送って確かめる。
+- 失敗したら 0 以外の終了コードで終わる。ログに ERROR と書いても、終了コード 0 なら成功扱い
+- デプロイグループで「デプロイが失敗したとき」の自動ロールバックを有効にすると、前の版に戻る
+- BeforeInstall は新しい版が置かれる前なので、動作の確認はできない
+
+### インプレースデプロイ＋ロードバランシング
+
+今ある台を更新する間、その台を ALB から外してトラフィックを止める設定。デプロイグループでターゲットグループを指定して有効にする。
+- 新しい台は起動しない（起動して入れ替えるのは Blue/Green）
+- 無効のままだと、更新中の台にもリクエストが届く
+- 合格したビルドだけ配るなら、CodePipeline でテストステージをデプロイより前に置く
