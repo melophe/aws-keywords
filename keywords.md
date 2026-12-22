@@ -1,6 +1,6 @@
 # キーワード
 
-323語
+325語
 
 ## CodePipeline
 
@@ -1765,15 +1765,6 @@ KMS へのリクエストが、どの AWS サービスを経由したかで絞�
 - 既定は45日前から。日数は PutAccountConfiguration の DaysBeforeExpiry で変えられる
 - Config の acm-certificate-expiration-check や、Health の AWS_ACM_RENEWAL_STATE_CHANGE（マネージド更新のみ）と区別
 
-## CodeDeploy
-
-### MinimumHealthyHosts（FLEET_PERCENT / HOST_COUNT）
-
-CodeDeploy で、デプロイ中に正常な状態で残すホストの割合（FLEET_PERCENT）または台数（HOST_COUNT）。
-- **こういうときに使う**: 「常にN台以上は正常に」という条件で、いちばん速くデプロイしたいとき。
-- FLEET_PERCENT 75 なら40台のうち30台が残り、一度に更新するのは最大10台
-- HOST_COUNT の value は「残す台数」。HalfAtATime は半分を残す、OneAtATime は1台ずつ
-
 ## Systems Manager
 
 ### {{ssm-secure:名前}}
@@ -2035,3 +2026,24 @@ appspec の最後のフックで、起動した新しい版にテスト用のリ
 - 新しい台は起動しない（起動して入れ替えるのは Blue/Green）
 - 無効のままだと、更新中の台にもリクエストが届く
 - 合格したビルドだけ配るなら、CodePipeline でテストステージをデプロイより前に置く
+
+### CodeDeploy の自動ロールバックのきっかけ
+
+「デプロイ失敗時」と「アラームのしきい値に達したとき」の2つを、別々に有効にできる。
+- デプロイ失敗時＝フックのスクリプトが 0 以外で終了した、など
+- アラーム＝デプロイグループに関連付けた CloudWatch アラーム（エラー率など）
+- ロールバックは、最後に成功したリビジョンを再デプロイする
+
+### MinimumHealthyHosts（FLEET_PERCENT / HOST_COUNT）
+
+デプロイ中に正常なまま残すホストの数。割合（FLEET_PERCENT）か台数（HOST_COUNT）で指定する。
+- value は「残す数」で、一度に更新する数ではない
+- 40台で30台残すなら、FLEET_PERCENT 75（HOST_COUNT なら 30）。一度に最大10台
+- HalfAtATime は半分、OneAtATime は1台ずつ更新する
+
+### BeforeInstall と AfterInstall（キャッシュを消すのはどっち）
+
+BeforeInstall は新しいファイルを置く前、AfterInstall は置いた後に動く。
+- 配置の前にやる片付け（キャッシュの消去など）は BeforeInstall
+- 置いた後の設定（権限の変更など）は AfterInstall
+- 各段階の進み具合をまとめて追うなら、CodePipeline でソース → ビルド → デプロイと並べる
