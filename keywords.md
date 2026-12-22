@@ -1,6 +1,6 @@
 # キーワード
 
-325語
+327語
 
 ## CodePipeline
 
@@ -57,13 +57,6 @@ CodePipeline のサービスロールに要る権限の一覧。
 トップレベルは version / env / phases / reports / artifacts / cache。install / pre_build / build / post_build は phases の中に書く。
 - env には variables / parameter-store / secrets-manager を書ける
 - phases には commands のほか finally（成否に関係なく実行）も書ける
-
-### artifacts / reports
-
-artifacts は成果物をそのまま S3 に保存し、reports はテストレポートを解析してコンソールに表示する。
-- artifacts＝任意のファイルを中身を見ずに S3 へ置く（HTML も可）
-- reports＝JUnit / JaCoCo / Cobertura などを解析し、ケース別の合否やカバレッジの推移を表示
-- 「テスト結果を可視化」なら reports、「成果物を保存」なら artifacts
 
 ### Webhook / フィルターグループ
 
@@ -2047,3 +2040,36 @@ BeforeInstall は新しいファイルを置く前、AfterInstall は置いた�
 - 配置の前にやる片付け（キャッシュの消去など）は BeforeInstall
 - 置いた後の設定（権限の変更など）は AfterInstall
 - 各段階の進み具合をまとめて追うなら、CodePipeline でソース → ビルド → デプロイと並べる
+
+### artifacts / reports
+
+artifacts はファイルを S3 に保存するだけ、reports は中身を読んでコンソールに表示する。
+- テストの合否は JUNITXML、カバレッジは COBERTURAXML などで、レポートを分けて定義する
+- reports ならカバレッジ（行・ブランチ・ファイルの行ごと）とビルドをまたいだ推移が見られる
+- 表示の仕組みを自分で作らなくてよい
+
+```yaml
+reports:
+  test-results:            # テストの合否
+    files:
+      - results.xml
+    file-format: JUNITXML
+  coverage:                # カバレッジ
+    files:
+      - coverage.xml
+    file-format: COBERTURAXML
+```
+
+### パイプラインで負荷テスト（CodeBuild）
+
+ステージングへのデプロイの後に CodeBuild のステージを置き、buildspec で負荷テストツールを実行する。
+- 応答時間が基準値を超えたら 0 以外の終了コードで終わると、本番デプロイに進まない
+- 応答時間は CloudWatch のカスタムメトリクスに送れる
+- Lambda は最長15分まで。EC2 や ECS（EC2 起動タイプ）はサーバーの世話が要る
+
+### CloudFormation で最新の AMI を参照（SSM パラメータ型）
+
+テンプレートのパラメータの型を AWS::SSM::Parameter::Value<AWS::EC2::Image::Id> にして、既定値に Parameter Store の名前を書く。
+- Image Builder の配信設定で、新しい AMI ID を同じパラメータに書き込む
+- テンプレートを直さず、スタックを更新するたびに最新の AMI が使われる
+- AMI ID をマッピングに直接書くと、AMI が変わるたびに書き換えが要る
