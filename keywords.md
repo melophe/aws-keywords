@@ -1,6 +1,6 @@
 # キーワード
 
-387語
+415語
 
 ## CodePipeline
 
@@ -266,12 +266,6 @@ CloudFront のエッジとオリジンの間に置く、追加のキャッシュ
 - いちばんレイテンシーの低いバケットへ振り分ける
 - フェイルオーバーコントロールで、リージョン単位にアクティブ / パッシブを切り替えられる
 - バケット間の同期は双方向のクロスリージョンレプリケーションで行う
-
-### S3 RTC / 双方向レプリケーション
-
-RTC はオブジェクトの99.99%を15分以内に複製すると SLA で保証する設定。双方向は2つのバケットで互いに複製する設定。
-- RTC を有効にすると、レプリケーションのメトリクスとイベントも有効になる
-- 双方向レプリケーションは、マルチリージョンアクセスポイントと組み合わせる
 
 ### Batch Replication
 
@@ -656,12 +650,6 @@ SSM のメンテナンスウィンドウにタスク（Run Command、Automation�
 EventBridge はイベント JSON を丸ごと（または整形して）ターゲットへ渡せる。CloudWatch メトリクスは数値だけ。
 - detail.userIdentity.arn（誰が）や responseElements（作られたリソース）を Lambda で読める
 - CloudTrail の管理イベントの API 呼び出しは、EventBridge にイベントとして届く
-
-### AWS Health（aws.healthイベント / DescribeEvents / DescribeEventsForOrganization）
-
-AWS 側の障害やメンテナンス、アカウントに影響するイベントを知らせるサービス。
-- 自動化は EventBridge の aws.health イベントで受ける
-- API の DescribeEvents は Business サポート以上。組織全体は DescribeEventsForOrganization（管理アカウントか委任管理者）
 
 ### Fleet Manager
 
@@ -1381,12 +1369,6 @@ Control Tower のコントロール（必須・強く推奨・選択可能）の
 - 自動で反応したいなら、Security Hub Findings - Imported イベントを EventBridge ルールで拾う
 
 ## コスト最適化
-
-### Trusted Advisor
-
-コスト最適化、パフォーマンス、セキュリティ、耐障害性、サービスの制限などのベストプラクティスを点検するサービス。
-- 使用率の低い EC2 などの無駄を指摘する
-- どのサイズにすべきかの具体的な提案はしない（それは Compute Optimizer）
 
 ### Compute Optimizer
 
@@ -2456,3 +2438,181 @@ X-Ray のサブセグメントに付ける追加情報。検索できるのは�
 | cloudformation:TemplateURL | 決めた場所のテンプレートだけでスタックを作らせる |
 | cloudformation:RoleArn | 指定したサービスロールを使うときだけ許可する |
 | ssm:resourceTag/キー名 | タグが合う台にだけ Session Manager で入れる |
+
+### CodePipeline で別のリージョンへ配る
+
+配り先のリージョンにアーティファクトストア（S3）を登録し、region を指定したアクションを足す。
+- 成果物のコピーは CodePipeline がやるので、自分で複製しなくてよい
+- CMK で暗号化するなら、リージョンごとのキーも指定する
+
+### CodePipeline の Step Functions 呼び出し（待ってから判定する）
+
+ステートマシンをパイプラインの1つのアクションとして実行し、失敗ならそこで止める。
+- 「一定時間待ってからアラームを確かめる」のように、待ちと判定を組める
+- デプロイグループのアラーム連携は、デプロイしている間しか効かない
+
+### CodePipeline V2 のトリガーと実行モード
+
+V2 はタグ・ブランチ・ファイルパスで起動を絞れて、実行モードを選べる。
+- SUPERSEDED（既定）は待っている実行が新しいもので置き換わる
+- QUEUED は順番に1つずつ、PARALLEL は同時に走る（順番は保証されない）
+
+### CodeCommit にプッシュしてもパイプラインが動かない
+
+変更の検知は EventBridge ルールがする。実行の履歴がないときは起動の入口を調べる。
+- ルールが有効か、ターゲットが正しいかを確かめる
+- ルールのロールに codepipeline:StartPipelineExecution があるかを確かめる
+
+### CodeBuild から Git タグを付ける
+
+テストに通ったコミットに、post_build で git tag して push する。
+- 既定の浅いクローンではなく、完全なクローンを有効にする
+
+### Device Farm
+
+実機のスマホやタブレットで、アプリのテストを並列に実行するサービス。
+- CodePipeline のテストステージに組み込める
+- 端末を自分で管理しなくてよい
+
+### Blue/Green で元の環境を残す時間（terminationWaitTimeInMinutes）
+
+切り替えたあと、古いインスタンスを終了するまで待つ時間。
+- この間に問題が出れば、トラフィックを戻すだけで済む
+
+### Elastic Beanstalk の Blue/Green（環境の URL スワップ）
+
+別の環境に新しい版を配り、2つの環境の CNAME を入れ替える。
+- 一部の利用者だけに流す A/B は、Route 53 の加重ルーティングでする
+- DB は環境の外に置く（環境を消しても残る）
+
+### CodeCommit を別のリージョンへ複製する
+
+自動の複製機能はないので、変更のイベントで CodeBuild を動かして写す。
+- git clone --mirror して git push --mirror する
+
+### Aurora のエンドポイント（クラスター / リーダー）
+
+クラスターエンドポイントはいまの書き込み先、リーダーエンドポイントはレプリカを指す。
+- フェイルオーバーしても、クラスターエンドポイントは新しい書き込み先を指す
+- 参照をリーダーに分けると、書き込み先の負荷が下がる
+
+### NAT ゲートウェイは AZ ごとに置く
+
+NAT ゲートウェイは1つの AZ に属するので、1つだけだとその AZ の障害で外に出られなくなる。
+- AZ ごとに NAT とルートテーブルを用意する
+
+### Aurora Serverless v2
+
+負荷に合わせて容量（ACU）が自動で増減する Aurora。
+- MySQL・PostgreSQL 互換なので、接続先を変えるだけで移れる
+- 夜間などに負荷が下がると、容量も小さくなる
+
+### クロスリージョンのレプリカを自動で昇格する
+
+RDS の障害イベントを EventBridge で拾い、Lambda で別リージョンのレプリカを昇格する。
+- Aurora は PromoteReadReplicaDBCluster を使う
+- 新しい接続先は Parameter Store などに書き、アプリはそこから読む
+
+### Trusted Advisor
+
+コスト、性能、セキュリティ、耐障害性、サービスの上限を点検するサービス。
+- 上限（クォータ）に近づくと警告になるので、EventBridge → SNS で知らせる（比較の処理を自作しなくてよい）
+- どのサイズにすべきかの提案は Compute Optimizer
+
+### AWS Health（aws.healthイベント / DescribeEvents / DescribeEventsForOrganization）
+
+AWS 側の障害やメンテナンスのうち、自分のアカウントに影響するものを知らせる。
+- EventBridge の aws.health イベントは、どのサポートプランでも受けられる（予定は scheduledChange）
+- API の DescribeEvents は Business サポート以上。組織全体は DescribeEventsForOrganization
+
+### Session Manager（踏み台と SSH の代わり）
+
+SSM Agent 経由で、ポートを開けずにインスタンスへ入る。
+- 必要なのは Agent、インスタンスプロファイル、SSM への通り道（閉じた VPC ならエンドポイント）
+- 操作のログは S3 や CloudWatch Logs に残せる
+
+### Step Functions の Retry / Catch と Express
+
+どこまで終わったかを覚えているので、失敗した段階だけやり直せる。
+- Retry はエラーの種類ごとに再試行、Catch は失敗したときの分岐
+- 大量で短い処理は Express、分岐して全部の終了を待つのは Parallel
+
+### SCIM（外部の IdP とユーザーを自動で同期）
+
+社内の IdP のユーザーとグループを、IAM Identity Center へ自動で反映する仕組み。
+- SAML はサインインだけで、ユーザーの同期はしない
+
+### アクセス許可の境界（Permissions Boundary）
+
+ロールやユーザーが持てる権限の上限。実際の権限は、ポリシーと境界の両方で許可した分だけ。
+- iam:PermissionsBoundary の条件で、境界を付けないと作れないようにする
+- CDK が作るロールには、cdk bootstrap --custom-permissions-boundary で付ける
+- 境界を外す操作（DeleteRolePermissionsBoundary など）は別に Deny する
+
+### efs-utils の TLS マウント
+
+EFS をマウントするときに -o tls を付けると、通信が暗号化される。
+- ファイルシステムポリシーで aws:SecureTransport が false なら Deny する
+- VPN の暗号化は、VPN の出口から EFS までは守らない
+
+### credential_process（IAM Roles Anywhere の認証情報を使う）
+
+AWS CLI や SDK の設定に、認証情報を取るコマンドを書く仕組み。
+- aws_signing_helper を指定すると、証明書で一時認証情報が取れる（長期キーを置かない）
+
+### AMI が登録解除されてスケールアウトに失敗する
+
+起動テンプレートの AMI がなくなると、新しい台が起動できない。登録解除は取り消せない。
+- 動いている台から AMI を作り直し、テンプレートの新しいバージョンを ASG に指定する
+
+### EKS Pod Identity
+
+OIDC プロバイダーを作らずに、Pod ごとに IAM ロールを渡す仕組み。
+- Pod Identity エージェントのアドオンを入れ、ロールは pods.eks.amazonaws.com を信頼する
+- サービスアカウントとロールの関連付け（Association）を作る。コードは変えない
+
+### StackSets の失敗を1か所で知らせる
+
+StackInstance Status Change のイベントは、StackSet を管理するアカウントの EventBridge に届く。
+- 通知の SNS トピックは1つで済む
+
+### S3 RTC / 双方向レプリケーション
+
+RTC はオブジェクトの99.99%を15分以内に複製し、SLA が付く。双方向は2つのバケットで互いに複製する。
+- 15分を超えた分は s3:Replication:OperationMissedThreshold のイベントで通知できる
+- 双方向レプリケーションは、マルチリージョンアクセスポイントと組み合わせる
+
+### Redshift の監査ログ
+
+接続やユーザーの変更、実行した SQL を記録して、CloudWatch Logs か S3 に出す。
+- SQL の本文（ユーザーアクティビティログ）は、パラメータの有効化が別に要る
+- CloudTrail に残るのは AWS の API だけで、SQL は残らない
+
+### CDK の L1 / L2 / L3 コンストラクト
+
+L1 は CloudFormation のリソースそのまま、L2 は既定値とヘルパー付き、L3 は複数をまとめた部品。
+- 社内で配る共通の構成は L3 にして、違いは props で受け取る
+
+### Macie の料金を下げる
+
+検出の範囲を落とさずに、調べる量を減らす。
+- 機密データのないバケット（ログ用など）を対象から外す
+- 毎回全部ではなく、増えた・変わったオブジェクトだけを調べる
+
+### ログを長く安く保管する
+
+よく見る期間は CloudWatch Logs、残りは S3 の安いクラスに置く。
+- サブスクリプションフィルター → Firehose → S3 → ライフサイクルで Glacier Deep Archive
+- ロググループの保持期間は短くする
+
+### Site-to-Site VPN の冗長化
+
+VPN 1本にはトンネルが2つあるが、オンプレ側の機器が1台だと、そこが単一障害点になる。
+- オンプレ側の機器（カスタマーゲートウェイ）を2台にして、VPN を2本張る
+- Direct Connect は回線の手配に時間がかかる
+
+### シークレットを決まったロールだけが読めるようにする
+
+値を取るには GetSecretValue の許可と、KMS の復号の両方が要る。
+- シークレットのリソースポリシーで呼べるロールを絞り、CMK のキーポリシーでも復号を絞る
+- aws/secretsmanager キーはキーポリシーを編集できない
