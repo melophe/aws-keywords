@@ -1,6 +1,6 @@
 # キーワード
 
-469語
+490語
 
 ## CodePipeline
 
@@ -3051,3 +3051,147 @@ CloudTrail の ConsoleLogin で、errorMessage が Failed authentication のも�
 - CloudFront のオリジンフェイルオーバーは、POST などの書き込みを切り替えない
 - ゾーンシフトは AZ の退避で、リージョン障害には使えない
 - ALB は、ターゲットグループ側でだけクロスゾーンを止められる
+
+### Lambda の送信先（Destinations）と DLQ の違い
+
+非同期呼び出しの結果を、次の行き先へ送る設定。DLQ より中身が多く、成功も送れる。
+
+| | Destinations | DLQ |
+|---|---|---|
+| 送るとき | 成功と失敗 | 失敗だけ |
+| 中身 | イベント＋実行結果やエラー | イベントのみ（エラーは属性） |
+| 行き先 | SQS、SNS、Lambda、EventBridge など | SQS、SNS |
+
+- SQS をイベントソースにするときは、どちらでもなくキュー側の DLQ を使う
+
+### CloudWatch 複合アラーム
+
+複数のアラームの状態を AND / OR / NOT で組み合わせるアラーム。
+- 「エラー率も遅延も悪いときだけ通知」にして、通知の嵐を抑える
+- 抑制用のアラームを指定すると、メンテナンス中などはアクションを止められる
+- EC2 や Auto Scaling のアクションは付けられない
+
+### IAM Access Analyzer
+
+権限の広げすぎを見つけて、直す手助けをする機能。
+- 外部アクセス＝組織やアカウントの外に共有されているリソースを検出する
+- 未使用アクセス＝使われていないロール、キー、権限を検出する
+- CloudTrail の履歴から必要な分だけのポリシーを生成できる。ポリシーの検証もできる
+
+### Change Calendar / Change Manager / Incident Manager
+
+Systems Manager の、変更と障害対応の機能。
+- Change Calendar＝変更してよい期間と禁止期間を決める。Automation や State Manager から確認する
+- Change Manager＝変更の申請と承認の流れ。Incident Manager＝呼び出し順（エスカレーション）と対応手順
+- Change Manager と Incident Manager は、2025年11月7日から新規の利用ができない
+
+### Elastic Beanstalk のデプロイ方式
+
+更新のしかたで、停止の有無と戻しやすさが変わる。
+
+| 方式 | 動き |
+|---|---|
+| All at once | 全台同時。速いが停止が出る |
+| Rolling | 一部ずつ。更新中は台数が減る |
+| Rolling with additional batch | 先に台を足して、台数を保ちながら一部ずつ |
+| Immutable | 新しい ASG に作り、通れば入れ替える |
+| Traffic splitting | 新しい台に一部の通信を流して評価し、失敗なら戻す |
+
+### .ebextensions
+
+Beanstalk のソースの .ebextensions フォルダに置く設定ファイル（.config）。
+- パッケージの導入、ファイルの配置、コマンドの実行などを書ける
+- container_commands の leader_only は1台だけで実行する（DB のマイグレーションなど）
+
+### EventBridge Pipes
+
+ソースからターゲットへ、1対1で直接つなぐ仕組み。
+- ソースは SQS、Kinesis、DynamoDB Streams、MSK など
+- 途中でフィルターと情報の付け足し（Lambda や Step Functions）ができ、中継の Lambda を書かなくてよい
+
+### EventBridge Scheduler
+
+決まった時刻や間隔で、AWS の API を呼ぶ仕組み。
+- 1回だけの予約と、cron / rate の繰り返しができ、タイムゾーンを指定できる
+- 再試行と DLQ を設定できる
+
+### AWS Resilience Hub
+
+アプリが目標の RTO / RPO を満たせるかを評価するサービス。
+- CloudFormation のスタックなどを対象に評価し、改善案やアラーム、テストを提案する
+- 評価するだけで、データを複製するものではない
+
+### AWS Elastic Disaster Recovery
+
+サーバーをブロック単位で常時複製して、障害時に復旧用のインスタンスを起動するサービス。
+- オンプレ、他のクラウド、別リージョンの EC2 が対象
+- ふだんは安い資源で複製だけを持つ。RPO は秒単位、RTO は分単位
+
+### ポイントインタイム復元と Aurora Backtrack
+
+指定した時点の状態に戻す機能。
+
+| 機能 | 戻り方 |
+|---|---|
+| RDS の PITR | 新しい DB インスタンスになる（自動バックアップが前提） |
+| DynamoDB の PITR | 新しいテーブルになる（最大35日） |
+| Aurora Backtrack | 同じクラスターを巻き戻す（MySQL 互換だけ、最大72時間、事前に有効化） |
+
+### Route 53 のヘルスチェックの種類
+
+エンドポイントを直接見るほかに、2種類ある。
+- 計算済みヘルスチェック＝複数のヘルスチェックを AND / OR や「何個以上」でまとめる
+- CloudWatch アラーム連動＝アラームの状態で判定する
+- ヘルスチェッカーはプライベート IP に届かないので、VPC 内の監視はアラーム連動を使う
+
+### KMS マルチリージョンキー
+
+同じキー ID と中身を持つキーを、複数のリージョンに置く仕組み。
+- あるリージョンで暗号化したデータを、別のリージョンでそのまま復号できる
+- 後から普通のキーを変換できないので、最初からマルチリージョンで作る。キーポリシーはリージョンごと
+
+### Secrets Manager のリージョン間複製
+
+シークレットを別のリージョンへ複製する機能。
+- プライマリのローテーションは、レプリカにも反映される
+- DR ではレプリカを独立したシークレットに昇格できる
+
+### CloudFormation の削除保護と事前検査
+
+事故を防ぐための仕組み。
+- 削除保護（termination protection）＝スタックの削除を止める。リソースごとの保護は DeletionPolicy
+- cfn-lint はテンプレートの書き方の検査、cdk-nag は CDK の構成をルールで検査する
+
+### CDK Pipelines
+
+CDK アプリをデプロイする CodePipeline を、CDK で定義する部品。
+- パイプライン自身の定義の変更も、自分で反映する
+- 別アカウントへ配るときは、配り先の bootstrap でパイプラインのアカウントを信頼させる
+
+### ECS Exec
+
+動いているコンテナに入って、コマンドを実行する機能（Fargate でも使える）。
+- サービスやタスクで enableExecuteCommand を有効にし、タスクロールに ssmmessages の権限を付ける
+- すでに動いているタスクは、入れ替えてから使える
+
+### ECS Service Connect
+
+ECS のサービス同士を、短い名前でつなぐ仕組み。
+- ECS が中継のコンテナを足し、再試行と通信のメトリクスが使える
+- 名前空間を指定して、同じ名前空間のサービス同士で呼び合う
+
+### Spot の Capacity Rebalancing
+
+中断されそうな兆し（再調整の推奨）が来たら、ASG が先に代わりの台を起動する設定。
+- 中断の通知は2分前。それより早く動ける
+
+### Service Quotas のアラーム
+
+使用量が上限に近づいたら知らせる CloudWatch アラーム。
+- Service Quotas の画面から、使用率のしきい値を指定して作れる
+- 使用量のメトリクスを出すクォータだけが対象
+
+### Amazon Managed Grafana
+
+CloudWatch、Managed Prometheus、X-Ray などをまとめて表示するマネージドな Grafana。
+- サインインは IAM Identity Center か SAML
