@@ -1,4 +1,4 @@
-# SAP暗記まとめ（全190件）
+# SAP暗記まとめ（全170件）
 
 「状況 → 答え」の形。
 
@@ -8,7 +8,7 @@
 - セッションを外に出しAZ障害でも接続先を変えない → **ValkeyのMulti-AZ＋自動フェイルオーバー＋プライマリエンドポイント**
 - Kinesisを読むEC2の管理をなくす → **Lambdaのイベントソースマッピングで変換してS3へ**
 - S3のCSVを標準SQLで・日付や列が増えても自動 → **Glueクローラー（スキーマ変更で更新）＋Athena**
-- 承認で最長14日待つ多段処理を重複なく・履歴も → **Step Functions Standard＋.waitForTaskToken**
+- 人の承認を最長数日〜14日、ポーリングなしで待つ多段処理（重複なし・履歴も） → **Step Functions Standard＋.waitForTaskToken＋SendTaskSuccess/Failure＋タイムアウト**
 - Pythonのまま途中から再開・二重請求なし → **Lambda durable functionsのstep＋決済APIに冪等性キー**
 - 80アカウントのイベントを中央バスへ（組織外は拒否） → **中央バスのポリシーでaws:PrincipalOrgID＋送信側ターゲットにPutEventsのロール**
 - バスのリージョン障害で自動で切り替え自動で戻す → **EventBridgeグローバルエンドポイント（発行側はEndpointIdを指定）**
@@ -16,20 +16,19 @@
 - 自前K8sのAPIサーバー・etcdの管理をなくしマニフェストはそのまま → **EKS＋Fargateプロファイル**
 - CIDRが重なるVPC間でAPIを呼び合いIAMで認可・ログも → **VPC Lattice（RAMで共有＋認証ポリシー＋アクセスログ）**
 - 止まったタスクへの接続失敗・接続ごとのメトリクス（コード変更なし） → **ECS Service Connect（外れ値検出）**
-- 言語パッケージも・新しいCVEで再評価・prodだけ継続 → **ECRの拡張スキャン（prod-*はCONTINUOUS、他はSCAN_ON_PUSH）→EventBridge→SNS**
+- 言語パッケージも対象に、展開後に公開されたCVEも判明時点で検出（prodだけ継続） → **ECRの拡張スキャン（prod-*はCONTINUOUS、他はSCAN_ON_PUSH）→EventBridge→SNSや修復パイプライン**
 - 本番タグは最新5世代・タグなしは14日で消す → **ECRライフサイクルポリシー（prod-でimageCountMoreThan 5、untaggedでsinceImagePushed 14）**
 - 不定期の急増に追従・CPU60%以下・最低2タスク → **ターゲット追跡（CPU60%、最小2・最大20）**
 - 他の関数の急増から注文処理を守る（追加料金なし） → **予約済み同時実行（200）**
 - 3つのサービスを1つのDNS名・443だけに → **ALBのパスベースルーティング（ターゲットグループを分ける）**
 - 独自TCP・取引先に登録した送信先IPを変えない → **NLBの各AZにEIP（SubnetMappings）**
 - 旧パスと新パスで同じ記事が別々にキャッシュされる → **CloudFront Functionsでviewer requestのURIを書き換え**
-- ポーリングをやめ閲覧中のクライアントだけに即時通知 → **WebSocket API＋DynamoDBに接続ID＋PostToConnection**
-- 購読した配送番号が変わったときだけ数秒で通知 → **WebSocket API＋DynamoDBに接続ID＋EventBridge→LambdaでPostToConnection**
+- ポーリングをやめ、閲覧中・購読中のクライアントだけに数秒で通知 → **WebSocket API＋DynamoDBに接続ID＋PostToConnection（変化の配信はEventBridge→Lambda）**
 
 ## 分野1-AI/MLサービスの統合
 
-- Bedrockのスロットリングを米国内だけで分散（事前購入なし） → **USのクロスリージョン推論プロファイル＋ルーティング先もSCPとIAMで許可**
-- 共通ロールで呼ぶBedrockの料金を部門別に配賦 → **部門ごとのアプリケーション推論プロファイル＋コスト配分タグ**
+- Bedrockのスロットリングを米国内・EU内に限ったまま減らす（事前購入なし） → **us.・eu.の地理的クロスリージョン推論プロファイル＋転送先もSCPとIAMで許可**
+- 共通ロールや同じモデルで呼ぶBedrockの費用を部門・チーム別に分ける → **部門・チームごとのアプリケーション推論プロファイル＋コスト配分タグ（CURで確認）**
 - 既存のREST APIをAIエージェントに共通の方式で使わせる（OAuth必須） → **AgentCore GatewayのOpenAPIターゲット（MCP、インバウンドはCognito）**
 - 3,000テナントの低頻度モデル（同じフレームワーク）を安く → **マルチモデルエンドポイント（TargetModel、S3から必要時に読み込み）**
 - 1つのナレッジベースで自部門の文書だけ返す → **.metadata.jsonで部門の属性＋IDトークンの部門でequalsフィルタ**
@@ -57,15 +56,13 @@
 ## 分野2-アイデンティティのセキュリティ
 
 - IdPでの追加・異動・退職を手作業なしで全アカウントへ → **Identity Center（IDソース＝外部IdP、SAML＋SCIM自動プロビジョニング）**
-- 自部門タグのリソースだけ・部門が増えても許可は1つ → **Identity CenterのABAC（部門属性→Department）＋PrincipalTagとResourceTagの一致**
+- 部門・プロジェクトが増えてもポリシーは1つで、自分のタグのリソースだけ → **ABAC（Identity Centerの属性やSAMLのセッションタグ）＋PrincipalTagとResourceTagの一致**
 - サインインした利用者に自分の分だけS3・DynamoDBを直接触らせる → **IDプールの認証済みロール＋${cognito-identity.amazonaws.com:sub}（aws:useridは全員同じ）**
 - 取引先システムごとに参照だけ・更新もを分ける（コードなし） → **クライアント認証情報付与＋カスタムスコープ＋メソッドごとの認可スコープ**
-- プロジェクトが毎月増えてもポリシーは1つ → **SAMLのセッションタグ＋ResourceTagとPrincipalTagの一致（ABAC）**
 - 共通ロールのままリクエストごとにテナントを分ける → **AssumeRoleのセッションポリシーでプレフィックスを絞る**
-- 認証情報が漏れても決まったVPCからしかS3を読ませない → **バケットポリシーでaws:SourceVpce不一致を拒否**
+- 認証情報が漏れてもVPCの外からS3の読み取り・KMSの復号をさせない → **バケットポリシー・キーポリシーでaws:SourceVpce不一致を拒否**
 - 組織の外から届くリソースを全アカウントで見つける → **信頼ゾーン＝組織の外部アクセスアナライザー（リージョンごと）**
-- オンプレのサーバーにキーを置かず社内CAの証明書で → **IAM Roles Anywhere（トラストアンカー＋CN条件）**
-- Roles Anywhereで特定のCAの証明書にだけロールを使わせる → **信頼ポリシーでaws:SourceArn＝そのアンカー**
+- オンプレのサーバーにキーを置かず社内CAの証明書でロールを使う → **IAM Roles Anywhere（トラストアンカー＋CN条件、特定のCAだけならaws:SourceArn＝そのアンカー）**
 
 ## 分野2-暗号化とキー管理
 
@@ -75,8 +72,7 @@
 - クライアント証明書のない接続をALBで切る → **ALBの相互TLS検証モード＋信頼ストア**
 - 鍵素材は自社アカウントの専用HSMだけ・KMS統合は維持 → **CloudHSMキーストア（2AZ以上のクラスター）**
 - 署名鍵を専用HSMに・管理者と利用者を分離・HSM内部の操作を1年保管 → **CloudHSM（CO/CU）＋監査ログ（CloudWatch Logs）**
-- 15年後も偽造されない署名（量子計算機対策） → **KMSのML_DSAキー（SIGN_VERIFY）**
-- 大きな成果物をML-DSAで署名（中身はKMSに送らない） → **trを含めてμを計算しEXTERNAL_MUで署名**
+- 15年後も偽造されない署名（量子計算機対策・大きな成果物の中身はKMSに送らない） → **KMSのML_DSAキー（SIGN_VERIFY）、大きいものはtrを含めてμを計算しEXTERNAL_MUで署名**
 - 今の通信を将来解読させない → **SDKのCRTクライアントでハイブリッド耐量子TLS（ML-KEM）＋CloudTrailのtlsDetailsで監視**
 
 ## 分野2-マルチアカウントのガバナンス
@@ -84,8 +80,7 @@
 - 管理外のOUのアカウントをまとめてControl Tower配下に → **Register OU（失敗分はRe-Register）**
 - 全アカウント・全リージョンのConfigを1か所で（追加作業なし） → **委任管理者で組織ソースのアグリゲーター**
 - 組織のセキュリティログを共通スキーマで1か所に・見せる範囲を絞る → **Security Lake（OCSF＋クエリサブスクライバー）**
-- TGWを組織で共有・ルーティングはネットワークチームだけ → **RAMの組織共有（招待なし）＋関連付けと伝播は所有者**
-- 各アカウントのVPCを1つのTGWに・ルーティングは触らせない → **RAMでTGWを組織に共有**
+- TGWを組織で共有して各アカウントのVPCをつなぐ・ルーティングはネットワークチームだけ → **RAMの組織共有（招待なし）＋関連付けと伝播は所有者**
 - TGWを組織外の1社にだけ共有 → **RAMでallowExternalPrincipals＝true＋そのアカウントIDを指定（招待の承諾が要る）**
 - リソースポリシーの書き方に関係なく組織外を拒否 → **RCP（SCPは組織内のプリンシパルにしか効かない）**
 - OU配下で特定の操作だけ禁止 → **そのOUに拒否のSCP（FullAWSAccessは全階層に残す）**
@@ -99,29 +94,25 @@
 ## 分野2-コンプライアンス要件
 
 - SSE-KMSのオブジェクトが複製されない → **SseKmsEncryptedObjectsを有効化＋宛先キーの指定＋ロールにDecrypt/Encrypt**
-- 漏れた認証情報でもVPCの外からKMSで復号させない → **キーポリシーでaws:SourceVpce不一致を拒否**
-- 特定のバケットの読み書きを誰がいつ・7年間改ざん不可 → **高度なイベントセレクターでデータイベントを絞る＋Object Lockコンプライアンス**
+- 特定のバケット・プレフィックスの読み書きだけを欠けなく安く記録し、7年改ざん不可に → **高度なイベントセレクターでデータイベントを絞る（resources.ARN StartsWith）＋Object Lockコンプライアンス**
 - 鍵は自社DCのHSMに・復号ごとに自社で可否を判断 → **KMSの外部キーストア（XKS）**
 - 国外リージョンにリソースを作らせない → **ルートにリージョン拒否のSCP（グローバルサービスは除外）**
-- 誰にも消させない7年保管（延長は可） → **Object Lockのコンプライアンスモード（デフォルト保持）**
+- ルートも含め誰にも消させない7年保管（延長は可） → **S3 Object Lockのコンプライアンスモード（デフォルト保持）**
 - Bedrockの入出力（大きいもの・画像も）を7年・自社キーで → **モデル呼び出しログをS3へ（SSE-KMS）＋Athena**
 - 全アカウントのAPI記録を消せない形で7年・改変なしを証明 → **組織の証跡＋Object Lockコンプライアンス＋整合性検証**
-- 特定プレフィックスの読み書きだけを欠けなく安く記録 → **高度なイベントセレクター（resources.ARN StartsWith）**
 - 国内1リージョンのまま別アカウントへ自動複製 → **同一リージョンレプリケーション（SRR）＋所有者の上書き**
 - バックアップのコピー先をEU内に限定（別リージョン復元は維持） → **コピー先をEU内のボールトに変更＋域外の既存分は削除**
-- 推論をEU内に限ったままスロットリングを減らす → **eu.の地理的クロスリージョン推論＋SCPで転送先も許可**
 - 全アカウントにBAAを確実に適用（今後の分も） → **Artifactの組織契約を管理アカウントで受諾**
 - 社内規程のチェック一式を全アカウントに・過去時点の設定を証拠に → **組織のコンフォーマンスパック＋アグリゲーター＋構成履歴**
 - 監査人にAWSのSOC 2レポートだけ渡す → **Artifactのレポート系アクションを対象ARNに限定（契約系は許さない）**
 - 同じネットワーク内でも呼び出し元のサービスごとに認可 → **VPC LatticeのAWS_IAM認証＋認証ポリシーでロールを指定**
-- AZ障害の緩和策を実際に起こして検証・自動中断 → **FISの実験テンプレート（停止条件＋ログ）**
+- AZ障害などを実際に起こして緩和策を検証し、指標が悪化したら自動で中断 → **FISの実験テンプレート（stopConditionsにCloudWatchアラーム＋ログ）**
 
 ## 分野2-セキュリティと責任あるAI
 
 - RAGの根拠なし・質問とずれた回答を届く前に止める（文書は毎月変わる） → **コンテキストグラウンディングチェック（グラウンディング＋関連性）**
 - アプリごとに違うBedrockモデルだけを許す → **アプリごとに実行ロールを分けてResourceを承認モデルのARNに**
 - エージェントにSaaSは本人の権限で・S3は1バケットだけ → **AgentCore Identityの3LOトークン＋バケットを絞った実行ロール**
-- 最長3日の人の承認をポーリングなしで待つ → **Standardワークフローの.waitForTaskToken＋SendTaskSuccess/Failure＋タイムアウト**
 - 承認の期限切れで上長へ、さらに期限切れで却下 → **タスクのTimeoutSeconds＋CatchでStates.Timeoutを捕まえて分岐（Retryは同じタスクの再実行）**
 
 ## 分野3-料金モデルに基づく設計
@@ -142,7 +133,6 @@
 - 特定のタグキーがない作成を作成時点で拒否 → **SCPでaws:RequestTag/キーのNull条件がtrueならDeny**
 - タグの値を組織で統一し、既存の誤ったタグも自動で直す → **タグポリシー＋Configのrequired-tags＋SSM Automationの自動修復**
 - 共有のECS（EC2）インスタンス費用をタスクのCPU・メモリで部門に配る → **ECSの分割コスト配賦データ（CUR）**
-- 同じBedrockモデルの費用をチーム別にCURで分けたい → **チームごとのアプリケーション推論プロファイル＋コスト配分タグ**
 - 月末に予算を超える見込みを月の途中で知らせる → **AWS BudgetsのFORECASTEDしきい値（ACTUALは超えてから）**
 - 予算を決められない環境で、いつもと違う支出増を原因つきでSlackへ → **Cost Anomaly Detection（サービス・アカウントのモニター）**
 
@@ -172,27 +162,24 @@
 
 ## 分野4-災害対策
 
-- 数秒のRPO・待機は安く・過去時点からも復旧・本番に影響せず訓練 → **Elastic Disaster Recovery（MGNは移行用で過去時点に戻せない）**
+- サーバー群のDR・RPO秒単位・平常時は安く・過去時点にも戻せる・本番に影響せず訓練・更新のたびの見直しなし → **Elastic Disaster Recovery（MGNは移行用で過去時点に戻せない）**
 - RTOの達成を業務再開まで含めて監査に示す → **DB切り替え・EC2起動・外部依存先の確認・DNS切り替えの全工程を演習で実行して実測**
-- オンプレのサーバー群のDR・RPO秒単位・平常時は安く・更新のたびの見直しなし → **Elastic Disaster Recovery**
 - DRSで切り替えた後、オンプレのVMwareへ差分を戻す → **DRS Failback Client（Start reversed replicationはAWS内の場合）**
 - DRSの複製が止まっていても気付けない → **DescribeSourceServersのlagDurationを定期取得してCloudWatchアラーム**
-- 障害の種類ごとにRTO/RPOを満たすかと改善案を構成変更のたびに → **Resilience Hub（回復性ポリシーで評価＋推奨事項）**
-- 多段の復旧手順を自動化・指定の承認者による承認記録・手順ごとの記録 → **Systems Manager Automation＋aws:approve（Approvers・MinRequiredApprovals）**
+- アプリ単位でRTO/RPOを満たすかを構成変更のたび・毎日評価し、改善案と逸脱を知る → **Resilience Hub（回復性ポリシー＋推奨事項＋日次自動評価とドリフト通知）**
+- アラームや検出結果からの修復・隔離、多段の復旧を、指定の承認者の承認を挟んで自動実行（記録も残し、承認アプリは作らない） → **EventBridge＋Systems Manager Automation（aws:approveのApprovers・MinRequiredApprovals、aws:runCommand・aws:executeAwsApi）**
 - Resilience Hubの推奨の復旧手順と監視を複数アカウントに同じ内容で → **SOP推奨とアラーム推奨をCloudFormationテンプレートで出力して展開**
 - 取引先がIPを許可リストに登録・DNSキャッシュに左右されずに自動切り替え・段階的に戻す → **Global Accelerator（静的IP＋ヘルスチェック＋トラフィックダイヤル）**
 - 推定値でなく実際の復旧時間を四半期ごとに繰り返し測る → **Resilience Hub推奨のFIS実験テンプレート（停止条件付き）**
-- アプリ単位でDR目標を日次に再評価・逸脱と構成変更を通知 → **Resilience Hubの日次自動評価＋ドリフト通知**
 - DR先でECRのイメージを主リージョンなしで取得 → **ECRのクロスリージョンレプリケーション＋バックフィル＋タスク定義をDR先のURIに変更**
 
 ## 分野4-事業継続とレジリエンス
 
 - Route 53のフェイルオーバーを速くしたい（しきい値は下げない） → **10秒間隔のヘルスチェックを新規作成（間隔は作成後に変えられない）＋TTL短縮**
 - Aurora Global Databaseで予期しないリージョン障害・構成は作り直したくない → **FailoverGlobalCluster（AllowDataLoss）。Switchoverは平常時用**
-- アプリがハングしてもEC2ステータスは正常で置き換わらない → **Auto ScalingでELBヘルスチェックを有効化**
+- ALBでunhealthy・アプリがハングしても、EC2ステータスは正常で置き換わらない → **Auto ScalingのHealthCheckTypeをELBに＋ヘルスチェックの猶予期間**
 - 管理者・ルートが侵害されてもバックアップを消させない・保持範囲を強制・最初の数日だけ修正可 → **Vault Lockのコンプライアンスモード（ChangeableForDays）**
 - EBSスナップショットをルートが侵害されても期間中は削除させない → **スナップショットロックのコンプライアンスモード（ごみ箱は削除後の復元）**
-- 障害実験中に指標が悪化したら自動で中断 → **FIS実験テンプレートのstopConditionsにCloudWatchアラーム**
 
 ## 分野5-Infrastructure as Code
 
@@ -210,7 +197,6 @@
 - CodeBuildからプライベートなRDSと公開npmの両方に届かせる → **VPC設定でプライベートサブネット＋NATゲートウェイ（ENIにパブリックIPは付かない）**
 - OS・言語パッケージの既知の脆弱性でイメージの昇格を止める → **ECRの拡張スキャン（Inspector）＋findingSeverityCountsでパイプラインのゲート**
 - イメージの出所を証明し、脆弱性を継続的に評価する → **AWS SignerとNotationで署名＋EKSで検証、ECRの拡張スキャン（継続スキャン）**
-- 展開後に公開されたCVEを稼働中のイメージで判明時点に検出 → **ECRの拡張スキャンをCONTINUOUS_SCAN＋EventBridgeで修復パイプライン**
 - 同じパイプラインから別リージョンにもデプロイ（成果物の受け渡し保証・各リージョンで暗号化） → **artifactStoresでリージョンごとの成果物ストアを登録**
 - モデル切り替え前に品質を定量比較（評価基盤は作らない） → **Bedrock Evaluationsで同じデータセット・同じ指標の評価ジョブを両モデルに**
 - 大半は機械で採点し、業務判断が必要な設問だけ人に → **Bedrock Evaluationsの自動評価ジョブ＋人間による評価ジョブの併用**
@@ -225,17 +211,13 @@
 - Container Insightsで見えている再起動・メモリの異常を自動通知 → **ContainerInsights名前空間のメトリクスにアラーム＋SNS**
 - 新しいロググループも含めて全アカウントのログを中央へ流す → **アカウントレベルのサブスクリプションフィルターポリシー＋CloudWatch Logsの送信先**
 - 大量ログを7年保管し、古いものは12時間以内に取り出せればよい → **FirehoseでS3に集めてライフサイクルでGlacier Deep Archive**
-- ルートユーザーも含めて保持期間中は誰も消せないログ → **S3 Object Lockのコンプライアンスモード**
 - 連鎖するアラームの通知を1件にまとめ、保守中は止める（個別の状態は残す） → **複合アラーム（AlarmRuleにAND/OR/NOT ALARM）**
-- アラームから承認付きの複数手順の修復をコードなしで自動化 → **EventBridge＋Systems Manager Automation（aws:runCommand・aws:approve）**
 - SageMakerエンドポイントの遅延を推論・サービス側・通信に分ける → **ModelLatencyとOverheadLatency、その合計とクライアント側の応答時間の差が通信**
 - SageMakerのコンテナ内の遅延の上位1%を監視 → **ModelLatencyのp99（単位はマイクロ秒なので300ms＝300,000）**
 - AIエージェントのモデル呼び出しとツール呼び出しを因果関係つきで追う → **ADOT（OpenTelemetry）で計装＋Transaction Search＋AgentCore Observability**
 - 実際の利用者のブラウザ体験を国・端末別に安く分析（未ログインが多い） → **CloudWatch RUM＋Cognitoの未認証ロール＋セッションサンプリング**
 - 実利用者のブラウザの遅延をバックエンドまで同じトレースで追う → **CloudWatch RUMのX-Ray連携＋addXRayTraceIdHeaderを有効化**
-- 顧客視点の可用性目標を数値で追い、未達の兆候を早く知る → **CloudWatch SLO（リクエストベースSLI＝非5xxの割合）＋エラーバジェットの消費率アラーム**
-- 「99%を1秒以内」の目標を28日で追う → **Application SignalsのSLO（p99レイテンシー）＋エラーバジェットの消費率アラーム**
-- 1つのSLOで急なエラー増加と緩やかな悪化を区別して早期検知 → **短い窓と長い窓の2つのバーンレート（しきい値を変える）**
+- 可用性・遅延（99%を1秒以内など）の目標を28日で追い、急な悪化も緩やかな悪化も早く知る → **CloudWatch SLO（可用性はリクエストベースで非5xxの割合、遅延はApplication Signalsのp99）＋短い窓と長い窓の2つのバーンレートアラーム**
 
 ## 分野5-運用の自動化
 
@@ -245,6 +227,4 @@
 - ECSのローリング更新で不具合のイメージを自動で戻す → **デプロイサーキットブレーカー（rollback=true）**
 - SQS→Lambdaの同時実行を絞ってDBを守る（スロットリングでDLQに落とさない） → **イベントソースマッピングのMaximumConcurrency**
 - 毎日の決まった山に、起動の遅いインスタンスを事前に用意（時刻は変わる） → **予測スケーリング（予測とスケーリングモード）＋ターゲット追跡**
-- ALBでunhealthyなのにAuto Scalingが置き換えない → **HealthCheckTypeをELBに＋ヘルスチェックの猶予期間**
 - 組織の多数アカウント・リージョンへ管理アカウントを使わず段階的に一括実行 → **Systems Managerの委任管理者＋Automationのマルチアカウント・マルチリージョン実行**
-- 検出結果から承認を挟んで隔離を自動実行（承認アプリは作らない） → **EventBridge＋Systems Manager Automation（aws:approve→aws:executeAwsApi）**
